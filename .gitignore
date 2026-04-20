@@ -1,0 +1,6 @@
+# Never commit the real repo-secret (contains an SSH private key).
+# Only the .example template belongs in git.
+bootstrap/repo-secret.yaml
+
+# Per-user Claude Code settings — not shared.
+.claude/settings.local.json
