@@ -8,4 +8,4 @@ resources:
   # Uncomment after copying repo-secret.yaml.example to repo-secret.yaml and
   # filling in the SSH key. repo-secret.yaml is gitignored and must never be
   # committed.
-  # - repo-secret.yaml
+  - repo-secret.yaml
