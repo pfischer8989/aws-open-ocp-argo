@@ -6,4 +6,6 @@ kind: Kustomization
 # pull-secret overrides, MachineConfig tweaks, cluster-monitoring-config, etc.
 #
 # Add a file to this directory, then list it here.
-resources: []
+resources:
+  - node-feature-discovery.yaml
+  - gpu-cluster-policy.yaml
