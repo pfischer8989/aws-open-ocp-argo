@@ -11,8 +11,6 @@ spec:
     tolerations: []
   driver:
     enabled: true
-    repository: nvcr.io/nvidia
-    image: driver
     certConfig:
       name: ""
     licensingConfig:
