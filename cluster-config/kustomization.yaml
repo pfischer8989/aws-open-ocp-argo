@@ -9,3 +9,4 @@ kind: Kustomization
 resources:
   - node-feature-discovery.yaml
   - gpu-cluster-policy.yaml
+  - gp3-immediate-storageclass.yaml
