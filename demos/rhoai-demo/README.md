@@ -7,8 +7,11 @@ Stands up Red Hat OpenShift AI (RHOAI) on the cluster by creating a `DSCInitiali
 - `dashboard` — the RHOAI web UI
 - `workbenches` — Jupyter notebook pods
 - `datasciencepipelines` — Kubeflow Pipelines
+- `kserve` (RawDeployment mode) — model serving without Service Mesh or Knative Serverless
 
-Everything else (`kserve`, `modelmeshserving`, `codeflare`, `ray`, `kueue`, `trainingoperator`, `trustyai`) is set to `Removed` because they either require extra operators (Service Mesh, Serverless) or aren't needed for a baseline demo. Flip them to `Managed` in `manifests/datasciencecluster.yaml` once the prereqs are in place.
+Everything else (`modelmeshserving`, `codeflare`, `ray`, `kueue`, `trainingoperator`, `trustyai`) is set to `Removed`. Flip them to `Managed` in `manifests/datasciencecluster.yaml` as needed.
+
+KServe is configured with `defaultDeploymentMode: RawDeployment` so `InferenceService` CRs render to plain Deployment + Service + Route — no Knative, no Service Mesh prereqs. GPU workloads rely on NFD + NVIDIA GPU Operator installed from `operators/nfd` and `operators/nvidia-gpu-operator`, activated via CRs in `cluster-config/`.
 
 ## Prerequisites
 

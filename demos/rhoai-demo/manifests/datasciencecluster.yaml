@@ -13,7 +13,11 @@ spec:
     codeflare:
       managementState: Removed
     kserve:
-      managementState: Removed
+      managementState: Managed
+      defaultDeploymentMode: RawDeployment
+      serving:
+        managementState: Removed
+        name: knative-serving
     kueue:
       managementState: Removed
     modelmeshserving:
