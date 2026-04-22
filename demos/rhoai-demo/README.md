@@ -20,8 +20,9 @@ KServe is configured with `defaultDeploymentMode: RawDeployment` so `InferenceSe
 - **Namespace:** `llm-serving` (labeled for RHOAI dashboard, `modelmesh-enabled: "false"`).
 - **Model storage:** 30 Gi PVC `granite-model` on the `gp3-immediate` StorageClass (from `cluster-config/gp3-immediate-storageclass.yaml`). `Immediate` binding is required — see troubleshooting below.
 - **Download:** a one-shot Job (`registry.access.redhat.com/ubi9/python-311`) pulls weights from `ibm-granite/granite-3.1-8b-instruct` on HuggingFace via `huggingface_hub.snapshot_download` (no token required, safetensors only — `.bin`, `original/*`, `consolidated*.pth` excluded). Writes a `.download-complete` marker; re-running is a no-op.
-- **Runtime:** namespace-scoped `vllm-cuda-runtime` ServingRuntime using the Red Hat-shipped vLLM CUDA image.
+- **Runtime:** namespace-scoped `vllm-cuda-runtime` ServingRuntime using the Red Hat-shipped vLLM CUDA image. `--max-model-len=32768` — context big enough for agentic use (coding agents, multi-turn tool loops) while still fitting KV cache on a single A10G.
 - **Model:** InferenceService `granite` requests 1× `nvidia.com/gpu` (tested on A10G/24 GB). Served model name is `granite` (comes from `{{.Name}}` in the runtime's `--served-model-name` arg).
+- **Auth:** optional. If a Secret named `vllm-api-key` with key `api-key` exists in `llm-serving`, vLLM reads it via `VLLM_API_KEY` and requires a matching `Authorization: Bearer <key>` header. If no Secret, the endpoint is open — see "Enable API key auth" below.
 
 ### Validate
 
@@ -38,6 +39,49 @@ curl -sk "https://${URL}/v1/completions" -H 'Content-Type: application/json' -d 
 }' | jq .
 ```
 
+### Enable API key auth
+
+By default the Route is unauthenticated. To require a bearer token, create a Secret in `llm-serving` (it's not managed by Argo — out-of-band on purpose so the key doesn't end up in git):
+
+```sh
+API_KEY="$(openssl rand -hex 32)"
+oc -n llm-serving create secret generic vllm-api-key --from-literal=api-key="${API_KEY}"
+oc -n llm-serving rollout restart deploy/granite-predictor
+echo "API key: ${API_KEY}"
+```
+
+Test:
+```sh
+URL=$(oc -n llm-serving get route granite -o jsonpath='{.spec.host}')
+curl -sk "https://${URL}/v1/models" -H "Authorization: Bearer ${API_KEY}" | jq .
+```
+
+To turn auth back off: `oc -n llm-serving delete secret vllm-api-key && oc -n llm-serving rollout restart deploy/granite-predictor`.
+
+### Point an AI coding agent (e.g. opencode) at it
+
+vLLM's API is OpenAI-compatible. Most agents accept a custom base URL — set the provider to "openai-compatible" with:
+
+- **Base URL:** `https://<route-host>/v1`
+- **Model:** `granite`
+- **API key:** whatever you generated above (or any non-empty string if auth is disabled)
+
+Example opencode config snippet (`~/.config/opencode/config.json`):
+```json
+{
+  "providers": {
+    "granite": {
+      "type": "openai-compatible",
+      "baseURL": "https://<route-host>/v1",
+      "apiKey": "<API_KEY>",
+      "models": { "granite": {} }
+    }
+  }
+}
+```
+
+Caveats: Granite 3.1 8B is small for agentic coding — fine for single-turn edits and explanations, weaker on long multi-step tool loops than frontier models. Context is capped at 32k (set via `--max-model-len` in the ServingRuntime).
+
 ### Notes
 
 - The vLLM image in `vllm-serving-runtime.yaml` is the Red Hat-shipped SHA-pinned `registry.redhat.io/rhoai/odh-vllm-cuda-rhel9` image, taken from the `vllm-cuda-runtime-template` on the cluster. When you upgrade RHOAI, re-pull the SHA with:
@@ -46,6 +90,7 @@ curl -sk "https://${URL}/v1/completions" -H 'Content-Type: application/json' -d 
     -o jsonpath='{.objects[0].spec.containers[0].image}'; echo
   ```
 - First InferenceService pod start after model download takes ~2–3 min (vLLM loads weights and builds CUDA graphs).
+- If the predictor pod fails to start after bumping `--max-model-len`, the KV cache doesn't fit on the GPU. Check `oc -n llm-serving logs deploy/granite-predictor -c kserve-container | grep -i memory` and lower the value (try 16384).
 
 ## Prerequisites
 
