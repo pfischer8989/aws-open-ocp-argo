@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - dscinitialization.yaml
   - datasciencecluster.yaml
+  - granite-llm

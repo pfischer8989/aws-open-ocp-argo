@@ -1,0 +1,29 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: granite
+  namespace: llm-serving
+  labels:
+    opendatahub.io/dashboard: "true"
+  annotations:
+    openshift.io/display-name: "Granite 3.1 8B Instruct"
+    serving.kserve.io/deploymentMode: RawDeployment
+    networking.kserve.io/visibility: exposed
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  predictor:
+    model:
+      modelFormat:
+        name: vLLM
+      name: granite-3-1-8b-instruct
+      runtime: vllm-cuda-runtime
+      storageUri: pvc://granite-model/granite-3.1-8b-instruct
+      resources:
+        requests:
+          cpu: "4"
+          memory: 16Gi
+          nvidia.com/gpu: "1"
+        limits:
+          cpu: "8"
+          memory: 24Gi
+          nvidia.com/gpu: "1"

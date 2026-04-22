@@ -1,0 +1,50 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: granite-model-download
+  namespace: llm-serving
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      containers:
+        - name: downloader
+          image: registry.access.redhat.com/ubi9/python-311:latest
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              pip install --no-cache-dir --quiet huggingface_hub
+              MODEL_DIR=/mnt/models/granite-3.1-8b-instruct
+              if [[ -f "${MODEL_DIR}/.download-complete" ]]; then
+                echo "Model already downloaded, skipping."
+                exit 0
+              fi
+              mkdir -p "${MODEL_DIR}"
+              huggingface-cli download \
+                ibm-granite/granite-3.1-8b-instruct \
+                --local-dir "${MODEL_DIR}" \
+                --exclude "*.bin" "original/*"
+              touch "${MODEL_DIR}/.download-complete"
+              echo "Download complete:"
+              ls -lah "${MODEL_DIR}"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: model-cache
+              mountPath: /mnt/models
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: granite-model
