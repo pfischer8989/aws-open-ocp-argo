@@ -2,5 +2,8 @@
 # Only the .example template belongs in git.
 bootstrap/repo-secret.yaml
 
+# Loki S3 credentials for Network Observability demo — never commit.
+demos/netobserv-demo/manifests/loki-s3-secret.yaml
+
 # Per-user Claude Code settings — not shared.
 .claude/settings.local.json

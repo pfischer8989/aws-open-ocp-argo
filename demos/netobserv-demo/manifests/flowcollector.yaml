@@ -1,0 +1,27 @@
+apiVersion: flows.netobserv.io/v1beta2
+kind: FlowCollector
+metadata:
+  name: cluster
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  namespace: netobserv
+  deploymentModel: Direct
+  agent:
+    type: eBPF
+    ebpf:
+      sampling: 50
+      features:
+        - PacketDrop
+        - DNSTracking
+        - FlowRTT
+  processor:
+    logTypes: Flows
+  loki:
+    mode: LokiStack
+    lokiStack:
+      name: netobserv-loki
+  consolePlugin:
+    register: true
+    portNaming:
+      enable: true

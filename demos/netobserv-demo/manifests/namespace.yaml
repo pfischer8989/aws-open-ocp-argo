@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netobserv
+  annotations:
+    openshift.io/display-name: "Network Observability"
+    argocd.argoproj.io/sync-wave: "-2"
