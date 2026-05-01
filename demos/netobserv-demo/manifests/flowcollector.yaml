@@ -22,6 +22,6 @@ spec:
     lokiStack:
       name: netobserv-loki
   consolePlugin:
-    register: true
+    enable: true
     portNaming:
       enable: true
