@@ -16,5 +16,5 @@ resources:
   - rhoai
   - nfd
   - nvidia-gpu-operator
-  - loki-operator
+#  - loki-operator
   - netobserv
