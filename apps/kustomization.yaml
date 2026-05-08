@@ -3,4 +3,3 @@ kind: Kustomization
 
 resources:
   - cluster-config-app.yaml
-  - operators-app.yaml

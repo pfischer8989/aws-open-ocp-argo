@@ -18,12 +18,6 @@ Console Plugin (Observe > Network Traffic) reads from Loki
 
 ## Prerequisites
 
-- Loki Operator and Network Observability Operator installed and CSVs
-  `Succeeded` (auto-synced from `operators/kustomization.yaml`):
-  ```sh
-  oc -n openshift-operators-redhat get csv   # loki-operator
-  oc -n openshift-netobserv-operator get csv  # netobserv-operator
-  ```
 - An AWS S3 bucket for Loki storage.
 - AWS credentials (access key ID + secret access key) with read/write
   access to the bucket.
@@ -193,5 +187,5 @@ oc delete -f demos/netobserv-demo/application.yaml
 oc -n netobserv delete secret loki-s3
 ```
 
-The operators (Loki Operator, Network Observability Operator) remain
-installed — they are managed by `operators/kustomization.yaml`.
+Argo prunes all resources including the operator Subscriptions. The
+operators and their namespaces are fully removed along with the demo.

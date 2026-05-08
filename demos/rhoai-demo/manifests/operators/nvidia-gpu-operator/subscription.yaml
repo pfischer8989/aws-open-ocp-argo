@@ -3,6 +3,8 @@ kind: Subscription
 metadata:
   name: gpu-operator-certified
   namespace: nvidia-gpu-operator
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
 spec:
   channel: v24.9
   name: gpu-operator-certified

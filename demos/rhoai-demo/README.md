@@ -1,6 +1,6 @@
 # rhoai-demo
 
-Stands up Red Hat OpenShift AI (RHOAI) on the cluster by creating a `DSCInitialization` and a `DataScienceCluster` CR, then hosts IBM Granite 3.1 8B Instruct via vLLM on KServe. Relies on the `rhods-operator` Subscription already installed via `operators/rhoai/`.
+Stands up Red Hat OpenShift AI (RHOAI) on the cluster by creating a `DSCInitialization` and a `DataScienceCluster` CR, then hosts IBM Granite 3.1 8B Instruct via vLLM on KServe. The required operators (RHOAI, NFD, NVIDIA GPU) and GPU cluster-config CRs are bundled in this demo's manifests and installed automatically via sync waves.
 
 ## Enabled components
 
@@ -11,7 +11,7 @@ Stands up Red Hat OpenShift AI (RHOAI) on the cluster by creating a `DSCInitiali
 
 Everything else (`modelmeshserving`, `codeflare`, `ray`, `kueue`, `trainingoperator`, `trustyai`) is set to `Removed`. Flip them to `Managed` in `manifests/datasciencecluster.yaml` as needed.
 
-KServe is configured with `defaultDeploymentMode: RawDeployment` so `InferenceService` CRs render to plain Deployment + Service + Route — no Knative, no Service Mesh prereqs. GPU workloads rely on NFD + NVIDIA GPU Operator installed from `operators/nfd` and `operators/nvidia-gpu-operator`, activated via CRs in `cluster-config/`.
+KServe is configured with `defaultDeploymentMode: RawDeployment` so `InferenceService` CRs render to plain Deployment + Service + Route — no Knative, no Service Mesh prereqs. GPU workloads rely on NFD + NVIDIA GPU Operator and their cluster-config CRs, all bundled in `manifests/operators/` and `manifests/cluster-config/`.
 
 ## Granite LLM
 
@@ -94,13 +94,7 @@ Caveats: Granite 3.1 8B is small for agentic coding — fine for single-turn edi
 
 ## Prerequisites
 
-- `operators/rhoai/`, `operators/nfd/`, `operators/nvidia-gpu-operator/` synced and their CSVs `Succeeded`:
-  ```sh
-  oc -n redhat-ods-operator get csv
-  oc -n openshift-nfd get csv
-  oc -n nvidia-gpu-operator get csv
-  ```
-- Cluster-wide CRs from `cluster-config/` applied: NFD instance, GPU `ClusterPolicy`, and the `gp3-immediate` StorageClass.
+- The `gp3-immediate` StorageClass from `cluster-config/` (auto-synced by the root app).
 - At least one GPU-labeled node:
   ```sh
   oc get nodes -l nvidia.com/gpu.present=true \
@@ -220,4 +214,4 @@ oc -n llm-serving logs -f -l serving.kserve.io/inferenceservice=granite -c kserv
 oc delete -f demos/rhoai-demo/application.yaml
 ```
 
-Argo prunes the DSC and DSCI, which in turn tears down the RHOAI-managed namespaces. The operator itself (Subscription) stays — it's installed from `operators/rhoai/`.
+Argo prunes all resources including the operator Subscriptions, cluster-config CRs, DSC, and DSCI. The operators and their namespaces are fully removed along with the demo.

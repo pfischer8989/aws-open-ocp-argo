@@ -7,6 +7,4 @@ kind: Kustomization
 #
 # Add a file to this directory, then list it here.
 resources:
-  - node-feature-discovery.yaml
-  - gpu-cluster-policy.yaml
   - gp3-immediate-storageclass.yaml

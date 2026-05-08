@@ -38,7 +38,15 @@ demos/<demo-name>/
 ├── application.yaml       # Argo Application CR — apply/delete manually
 └── manifests/             # What Argo syncs
     ├── kustomization.yaml
+    ├── operators/         # Demo-specific operator Subscriptions (sync-wave -5)
+    │   └── <operator>/
+    │       ├── kustomization.yaml
+    │       ├── namespace.yaml
+    │       ├── operatorgroup.yaml
+    │       └── subscription.yaml
     └── <resources>.yaml
 ```
+
+Each demo bundles its own operator Subscriptions under `manifests/operators/`. Sync-wave annotations (`-5`) ensure operators install before demo resources that depend on their CRDs.
 
 The `application.yaml` file is intentionally **not** referenced from `manifests/kustomization.yaml` — only the resources Argo should manage live inside `manifests/`.

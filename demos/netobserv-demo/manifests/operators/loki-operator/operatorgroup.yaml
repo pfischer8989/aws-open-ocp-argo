@@ -3,4 +3,6 @@ kind: OperatorGroup
 metadata:
   name: loki-operator
   namespace: openshift-operators-redhat
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
 spec: {}

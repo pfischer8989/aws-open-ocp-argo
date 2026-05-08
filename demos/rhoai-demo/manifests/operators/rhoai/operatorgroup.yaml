@@ -3,4 +3,6 @@ kind: OperatorGroup
 metadata:
   name: rhods-operator
   namespace: redhat-ods-operator
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
 spec: {}
