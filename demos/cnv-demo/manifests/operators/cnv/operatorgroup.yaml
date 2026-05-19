@@ -5,4 +5,6 @@ metadata:
   namespace: openshift-cnv
   annotations:
     argocd.argoproj.io/sync-wave: "-5"
-spec: {}
+spec:
+  targetNamespaces:
+    - openshift-cnv
