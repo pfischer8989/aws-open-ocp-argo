@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: virt-demo
+  annotations:
+    openshift.io/display-name: "Virtualization Demo"
+    argocd.argoproj.io/sync-wave: "-2"
