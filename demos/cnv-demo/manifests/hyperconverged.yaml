@@ -5,7 +5,4 @@ metadata:
   namespace: openshift-cnv
   annotations:
     argocd.argoproj.io/sync-wave: "0"
-spec:
-  configuration:
-    developerConfiguration:
-      useEmulation: true
+spec: {}
