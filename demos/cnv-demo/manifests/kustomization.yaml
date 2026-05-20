@@ -3,5 +3,7 @@ kind: Kustomization
 
 resources:
   - operators
+  - multiclusterhub-patch.yaml
+  - observability
   - hyperconverged.yaml
   - vm

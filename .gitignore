@@ -5,5 +5,8 @@ bootstrap/repo-secret.yaml
 # Loki S3 credentials for Network Observability demo — never commit.
 demos/netobserv-demo/manifests/loki-s3-secret.yaml
 
+# Thanos S3 credentials for ACM Observability — never commit.
+demos/cnv-demo/manifests/observability/thanos-object-storage-secret.yaml
+
 # Per-user Claude Code settings — not shared.
 .claude/settings.local.json
