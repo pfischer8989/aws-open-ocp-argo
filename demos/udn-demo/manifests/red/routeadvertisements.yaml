@@ -1,0 +1,25 @@
+---
+# Red RouteAdvertisements — triggers OVN-K to emit a BGP advertisement
+# for the red CUDN's pod subnet (10.56.2.0/23) via the red-net VRF.
+apiVersion: k8s.ovn.org/v1
+kind: RouteAdvertisements
+metadata:
+  name: red-net
+  labels:
+    network: red-net
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  targetVRF: auto
+  advertisements:
+    - PodNetwork
+  nodeSelector: {}
+  frrConfigurationSelector:
+    matchLabels:
+      network: red-net
+  networkSelectors:
+    - networkSelectionType: ClusterUserDefinedNetworks
+      clusterUserDefinedNetworkSelector:
+        networkSelector:
+          matchLabels:
+            network: red-net

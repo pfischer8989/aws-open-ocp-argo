@@ -1,0 +1,25 @@
+---
+# Blue RouteAdvertisements — triggers OVN-K to emit a BGP advertisement
+# for the blue CUDN's pod subnet (10.56.0.0/23) via the blue-net VRF.
+apiVersion: k8s.ovn.org/v1
+kind: RouteAdvertisements
+metadata:
+  name: blue-net
+  labels:
+    network: blue-net
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  targetVRF: auto
+  advertisements:
+    - PodNetwork
+  nodeSelector: {}
+  frrConfigurationSelector:
+    matchLabels:
+      network: blue-net
+  networkSelectors:
+    - networkSelectionType: ClusterUserDefinedNetworks
+      clusterUserDefinedNetworkSelector:
+        networkSelector:
+          matchLabels:
+            network: blue-net

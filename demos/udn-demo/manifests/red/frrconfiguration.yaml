@@ -1,0 +1,33 @@
+---
+# Red FRR-K8s peering template — BGP session to the FRR EC2 instance.
+#
+# UPDATE BEFORE USE:
+#   - spec.nodeSelector: set to your OCP node's hostname
+apiVersion: frrk8s.metallb.io/v1beta1
+kind: FRRConfiguration
+metadata:
+  name: red-net
+  namespace: openshift-frr-k8s
+  labels:
+    network: red-net
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  bgp:
+    routers:
+      - asn: 64512
+        vrf: red-net
+        neighbors:
+          - address: 10.0.202.4
+            asn: 64513
+            disableMP: true
+            dualStackAddressFamily: false
+            toAdvertise:
+              allowed:
+                mode: all
+            toReceive:
+              allowed:
+                mode: all
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: REPLACE_WITH_NODE_HOSTNAME

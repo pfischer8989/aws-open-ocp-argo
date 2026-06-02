@@ -1,0 +1,36 @@
+---
+# Blue FRR-K8s peering template — BGP session to the FRR EC2 instance.
+# OVN-K references this via the RouteAdvertisements to build the actual
+# advertisement for the blue CUDN prefix (10.56.0.0/23).
+#
+# UPDATE BEFORE USE:
+#   - spec.nodeSelector: set to your OCP node's hostname
+#   - neighbors[0].address: FRR EC2's IP in the blue transit subnet
+apiVersion: frrk8s.metallb.io/v1beta1
+kind: FRRConfiguration
+metadata:
+  name: blue-net
+  namespace: openshift-frr-k8s
+  labels:
+    network: blue-net
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  bgp:
+    routers:
+      - asn: 64512
+        vrf: blue-net
+        neighbors:
+          - address: 10.0.200.4
+            asn: 64513
+            disableMP: true
+            dualStackAddressFamily: false
+            toAdvertise:
+              allowed:
+                mode: all
+            toReceive:
+              allowed:
+                mode: all
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: REPLACE_WITH_NODE_HOSTNAME

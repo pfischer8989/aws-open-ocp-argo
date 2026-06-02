@@ -1,0 +1,23 @@
+---
+# Red ClusterUserDefinedNetwork — L2 CUDN with subnet 10.56.2.0/23.
+# Structurally identical to blue; exists to prove multi-tenant isolation.
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: red-net
+  labels:
+    network: red-net
+  annotations:
+    argocd.argoproj.io/sync-wave: "-6"
+spec:
+  namespaceSelector:
+    matchLabels:
+      network: red-net
+  network:
+    topology: Layer2
+    layer2:
+      role: Primary
+      subnets:
+        - 10.56.2.0/23
+      ipam:
+        lifecycle: Persistent

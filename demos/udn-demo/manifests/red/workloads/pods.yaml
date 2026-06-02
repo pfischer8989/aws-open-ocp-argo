@@ -1,0 +1,58 @@
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: red-pod-01
+  namespace: project-red
+  labels:
+    app: red-pod
+    tenant: red
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  containers:
+    - name: shell
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command: ["/bin/bash", "-c"]
+      args:
+        - |
+          microdnf install -y iproute iputils bind-utils traceroute curl 2>/dev/null || true
+          echo "red-pod-01 ready; sleeping forever"
+          sleep infinity
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: red-pod-02
+  namespace: project-red
+  labels:
+    app: red-pod
+    tenant: red
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  containers:
+    - name: shell
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command: ["/bin/bash", "-c"]
+      args:
+        - |
+          microdnf install -y iproute iputils bind-utils traceroute curl 2>/dev/null || true
+          echo "red-pod-02 ready; sleeping forever"
+          sleep infinity
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault

@@ -1,0 +1,66 @@
+---
+# Custom Role granting UDN management to the project owner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: udn-namespace-admin
+  namespace: project-udn-001
+  annotations:
+    argocd.argoproj.io/sync-wave: "-8"
+rules:
+  - apiGroups: ["k8s.ovn.org"]
+    resources:
+      - userdefinednetworks
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["k8s.cni.cncf.io"]
+    resources:
+      - network-attachment-definitions
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: project-owner-admin
+  namespace: project-udn-001
+  annotations:
+    argocd.argoproj.io/sync-wave: "-8"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: admin
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: project-owner-demo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: project-owner-udn
+  namespace: project-udn-001
+  annotations:
+    argocd.argoproj.io/sync-wave: "-8"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: udn-namespace-admin
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: project-owner-demo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: project-user-edit
+  namespace: project-udn-001
+  annotations:
+    argocd.argoproj.io/sync-wave: "-8"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: project-user-demo

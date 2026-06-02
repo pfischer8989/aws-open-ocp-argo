@@ -1,0 +1,24 @@
+---
+# Blue ClusterUserDefinedNetwork — L2 CUDN with subnet 10.56.0.0/23.
+# OVN-K creates a kernel VRF named `blue-net` on each selected node
+# when this is applied with targetVRF: auto on the RouteAdvertisements.
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: blue-net
+  labels:
+    network: blue-net
+  annotations:
+    argocd.argoproj.io/sync-wave: "-6"
+spec:
+  namespaceSelector:
+    matchLabels:
+      network: blue-net
+  network:
+    topology: Layer2
+    layer2:
+      role: Primary
+      subnets:
+        - 10.56.0.0/23
+      ipam:
+        lifecycle: Persistent

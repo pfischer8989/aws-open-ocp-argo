@@ -1,0 +1,32 @@
+---
+# Red VRF-Lite host networking — AWS ENI variant.
+#
+# UPDATE BEFORE USE:
+#   - spec.nodeSelector: set to your OCP node's hostname
+#   - spec.desiredState.interfaces[0].name: set to the ENI interface
+#     name on the node (typically ens7, eth2, or similar)
+#   - spec.desiredState.interfaces[0].ipv4.address[0].ip: the node's
+#     IP in the red transit subnet (assigned by setup-aws.sh)
+apiVersion: nmstate.io/v1
+kind: NodeNetworkConfigurationPolicy
+metadata:
+  name: red-net-eni
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: REPLACE_WITH_NODE_HOSTNAME
+  desiredState:
+    interfaces:
+      - name: ens7
+        type: ethernet
+        state: up
+        controller: red-net
+        ipv4:
+          enabled: true
+          address:
+            - ip: 10.0.202.5
+              prefix-length: 28
+          dhcp: false
+        ipv6:
+          enabled: false

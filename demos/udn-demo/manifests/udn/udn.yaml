@@ -1,0 +1,19 @@
+---
+# Namespace-scoped UserDefinedNetwork — project owner creates this
+# without cluster-admin involvement. Layer 2 topology, cluster-internal
+# only (no BGP advertisement).
+apiVersion: k8s.ovn.org/v1
+kind: UserDefinedNetwork
+metadata:
+  name: project-udn
+  namespace: project-udn-001
+  annotations:
+    argocd.argoproj.io/sync-wave: "-6"
+spec:
+  topology: Layer2
+  layer2:
+    role: Primary
+    subnets:
+      - "192.168.200.0/24"
+    ipam:
+      lifecycle: Persistent
