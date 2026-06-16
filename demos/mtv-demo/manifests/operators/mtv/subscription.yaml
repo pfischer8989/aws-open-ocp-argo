@@ -6,7 +6,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-5"
 spec:
-  channel: release-v2.7
+  channel: release-v2.12
   name: mtv-operator
   source: redhat-operators
   sourceNamespace: openshift-marketplace
