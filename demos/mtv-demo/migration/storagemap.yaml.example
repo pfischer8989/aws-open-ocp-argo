@@ -1,0 +1,18 @@
+apiVersion: forklift.konveyor.io/v1beta1
+kind: StorageMap
+metadata:
+  name: mtv-storagemap
+  namespace: openshift-mtv
+spec:
+  map:
+    - source:
+        name: gp3-csi
+      destination:
+        storageClass: gp3-csi
+  provider:
+    source:
+      name: source-cluster
+      namespace: openshift-mtv
+    destination:
+      name: host
+      namespace: openshift-mtv

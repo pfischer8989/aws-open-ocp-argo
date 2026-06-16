@@ -1,0 +1,87 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: fedora-demo
+  namespace: virt-demo
+  labels:
+    app: fedora-demo
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  running: true
+  dataVolumeTemplates:
+    - metadata:
+        name: fedora-demo-rootdisk
+      spec:
+        source:
+          http:
+            url: https://download.fedoraproject.org/pub/fedora/linux/releases/41/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-41-1.4.x86_64.qcow2
+        storage:
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 10Gi
+          storageClassName: gp3-csi
+  template:
+    metadata:
+      labels:
+        app: fedora-demo
+        kubevirt.io/domain: fedora-demo
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+        resources:
+          requests:
+            memory: 4Gi
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: fedora-demo-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+              packages:
+                - java-17-openjdk-headless
+                - git
+              runcmd:
+                - su - fedora -c 'git clone https://github.com/spring-projects/spring-petclinic.git /home/fedora/spring-petclinic'
+                - su - fedora -c 'cd /home/fedora/spring-petclinic && ./mvnw package -DskipTests -q'
+                - |
+                  cat > /etc/systemd/system/petclinic.service <<UNIT
+                  [Unit]
+                  Description=Spring Petclinic
+                  After=network.target
+                  [Service]
+                  Type=simple
+                  User=fedora
+                  WorkingDirectory=/home/fedora/spring-petclinic
+                  ExecStart=/usr/bin/java -jar /home/fedora/spring-petclinic/target/spring-petclinic-*.jar --server.port=8080
+                  Restart=always
+                  RestartSec=10
+                  [Install]
+                  WantedBy=multi-user.target
+                  UNIT
+                - systemctl daemon-reload
+                - systemctl enable --now petclinic.service

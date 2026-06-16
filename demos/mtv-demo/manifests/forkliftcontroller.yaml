@@ -1,0 +1,8 @@
+apiVersion: forklift.konveyor.io/v1beta1
+kind: ForkliftController
+metadata:
+  name: mtv
+  namespace: openshift-mtv
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec: {}

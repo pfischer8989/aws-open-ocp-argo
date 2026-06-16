@@ -1,0 +1,11 @@
+apiVersion: forklift.konveyor.io/v1beta1
+kind: Provider
+metadata:
+  name: source-cluster
+  namespace: openshift-mtv
+spec:
+  type: openshift
+  url: https://api.<SOURCE_CLUSTER_DOMAIN>:6443
+  secret:
+    name: remote-cluster-credentials
+    namespace: openshift-mtv

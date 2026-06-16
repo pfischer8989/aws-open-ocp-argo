@@ -1,0 +1,8 @@
+apiVersion: tackle.konveyor.io/v1alpha1
+kind: Tackle
+metadata:
+  name: mta
+  namespace: openshift-mta
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec: {}
