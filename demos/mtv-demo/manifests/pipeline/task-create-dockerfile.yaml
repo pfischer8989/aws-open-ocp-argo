@@ -1,0 +1,22 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: create-dockerfile
+  namespace: petclinic-containerized
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  workspaces:
+    - name: source
+  params:
+    - name: dockerfile-content
+      type: string
+  steps:
+    - name: write-dockerfile
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      script: |
+        cat > $(workspaces.source.path)/Dockerfile <<'DEOF'
+        $(params.dockerfile-content)
+        DEOF
+        echo "Dockerfile created:"
+        cat $(workspaces.source.path)/Dockerfile

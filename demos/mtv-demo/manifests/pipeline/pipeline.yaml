@@ -1,0 +1,126 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: build-and-deploy-petclinic
+  namespace: petclinic-containerized
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  params:
+    - name: git-url
+      type: string
+      default: "https://github.com/spring-projects/spring-petclinic.git"
+    - name: git-revision
+      type: string
+      default: "main"
+    - name: image-name
+      type: string
+      default: "image-registry.openshift-image-registry.svc:5000/petclinic-containerized/spring-petclinic:latest"
+  workspaces:
+    - name: source
+    - name: maven-settings
+  tasks:
+    - name: clone
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: git-clone
+          - name: namespace
+            value: openshift-pipelines
+      params:
+        - name: URL
+          value: $(params.git-url)
+        - name: REVISION
+          value: $(params.git-revision)
+        - name: DELETE_EXISTING
+          value: "true"
+      workspaces:
+        - name: output
+          workspace: source
+
+    - name: build-jar
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: maven
+          - name: namespace
+            value: openshift-pipelines
+      runAfter:
+        - clone
+      params:
+        - name: GOALS
+          value:
+            - package
+            - -DskipTests
+            - -q
+      workspaces:
+        - name: source
+          workspace: source
+        - name: maven_settings
+          workspace: maven-settings
+
+    - name: create-dockerfile
+      taskRef:
+        name: create-dockerfile
+        kind: Task
+      runAfter:
+        - build-jar
+      params:
+        - name: dockerfile-content
+          value: |
+            FROM registry.access.redhat.com/ubi9/openjdk-17-runtime:latest
+            COPY target/spring-petclinic-*.jar /deployments/app.jar
+            ENV JAVA_APP_JAR="/deployments/app.jar"
+            EXPOSE 8080
+            ENTRYPOINT ["java", "-jar", "/deployments/app.jar"]
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: build-image
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: buildah
+          - name: namespace
+            value: openshift-pipelines
+      runAfter:
+        - create-dockerfile
+      params:
+        - name: IMAGE
+          value: $(params.image-name)
+        - name: DOCKERFILE
+          value: ./Dockerfile
+        - name: TLS_VERIFY
+          value: "false"
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: deploy
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: openshift-client
+          - name: namespace
+            value: openshift-pipelines
+      runAfter:
+        - build-image
+      params:
+        - name: SCRIPT
+          value: |
+            oc set image deployment/spring-petclinic spring-petclinic=$(params.image-name) -n petclinic-containerized
+            oc rollout restart deployment/spring-petclinic -n petclinic-containerized
+            oc rollout status deployment/spring-petclinic -n petclinic-containerized --timeout=120s

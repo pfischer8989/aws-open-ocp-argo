@@ -9,3 +9,4 @@ resources:
   - forkliftcontroller.yaml
   - tackle.yaml
   - vm
+  - pipeline

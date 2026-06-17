@@ -1,0 +1,24 @@
+apiVersion: forklift.konveyor.io/v1beta1
+kind: Plan
+metadata:
+  name: migrate-fedora-demo
+  namespace: openshift-mtv
+spec:
+  provider:
+    source:
+      name: source-cluster
+      namespace: openshift-mtv
+    destination:
+      name: host
+      namespace: openshift-mtv
+  map:
+    network:
+      name: mtv-networkmap
+      namespace: openshift-mtv
+    storage:
+      name: mtv-storagemap
+      namespace: openshift-mtv
+  targetNamespace: virt-demo-migrated
+  vms:
+    - name: fedora-demo
+      namespace: virt-demo

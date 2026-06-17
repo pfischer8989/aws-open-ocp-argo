@@ -9,7 +9,7 @@ demonstrate the complete journey:
 1. **Migrate** a VM between OpenShift clusters (MTV)
 2. **Observe** VM and migration metrics across clusters (ACM Observability)
 3. **Analyze** the application for containerization (MTA)
-4. **Containerize** the workload based on MTA recommendations
+4. **Containerize** the workload via a Tekton pipeline (OpenShift Pipelines)
 
 Deploy on **both** clusters independently. One cluster acts as the
 migration source (where the VM lives), the other as the destination.
@@ -21,6 +21,7 @@ Argo CD syncs (per cluster):
   1. CNV operator Subscription (openshift-cnv namespace)       sync-wave -5
   2. MTV operator Subscription (openshift-mtv namespace)       sync-wave -5
   3. MTA operator Subscription (openshift-mta namespace)       sync-wave -5
+  3b. Pipelines operator Subscription (openshift-operators)    sync-wave -5
   4. MultiClusterHub patch (enable cnv-mtv-integrations)       sync-wave -3
   5. Observability namespace                                   sync-wave -2
   6. virt-demo namespace                                       sync-wave -2
@@ -29,6 +30,8 @@ Argo CD syncs (per cluster):
   9. ForkliftController CR (activates MTV/Forklift)            sync-wave  0
  10. Tackle CR (activates MTA platform + web UI)               sync-wave  0
  11. Fedora VM (PVC-backed, running Spring Petclinic)          sync-wave  1
+ 12. Pipeline namespace + PVC + RBAC                           sync-wave  1-2
+ 13. Tekton Pipeline + custom Task + Deployment/Svc/Route      sync-wave  2
 
 Manual (pre-deploy):
   - S3 bucket + thanos-object-storage secret for observability
@@ -39,7 +42,8 @@ Manual (cross-cluster migration):
 
 Manual (application modernization):
   - MTA analysis of Spring Petclinic source code
-  - Review migration report and containerize
+  - Review migration report
+  - Trigger Tekton PipelineRun to build and deploy as container
 ```
 
 ## Prerequisites
@@ -235,6 +239,73 @@ workload on OpenShift. Key areas it typically identifies:
   storage
 - **Container build** — recommended base image and Dockerfile
 
+### 7. Containerize with Tekton Pipelines
+
+After MTA confirms the application is cloud-ready, deploy it as a
+container using a Tekton pipeline. The OpenShift Pipelines operator is
+installed automatically by Argo CD (sync-wave -5). The pipeline
+resources (namespace, PVC, RBAC, Pipeline, Deployment, Service, Route)
+are synced to the `petclinic-containerized` namespace.
+
+#### a. Verify the pipeline is ready
+
+```sh
+oc get pipeline -n petclinic-containerized
+oc get task create-dockerfile -n petclinic-containerized
+```
+
+#### b. Run the pipeline
+
+The PipelineRun is not synced by Argo CD — trigger it manually:
+
+```sh
+cat <<EOF | oc create -f -
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: petclinic-build-
+  namespace: petclinic-containerized
+spec:
+  pipelineRef:
+    name: build-and-deploy-petclinic
+  workspaces:
+    - name: source
+      persistentVolumeClaim:
+        claimName: petclinic-workspace
+    - name: maven-settings
+      emptyDir: {}
+EOF
+```
+
+#### c. Monitor the build
+
+```sh
+oc get pipelinerun -n petclinic-containerized
+oc get taskrun -n petclinic-containerized
+```
+
+The pipeline runs five tasks in sequence:
+
+1. **clone** — clones the Spring Petclinic repo from GitHub
+2. **build-jar** — builds the JAR with Maven (`-DskipTests`)
+3. **create-dockerfile** — writes a Dockerfile using
+   `ubi9/openjdk-17-runtime` as the base image
+4. **build-image** — builds the container image with Buildah and
+   pushes to the internal registry
+5. **deploy** — rolls out the Deployment with the new image
+
+Total build time is approximately 3–5 minutes.
+
+#### d. Verify the containerized application
+
+```sh
+oc get pods -n petclinic-containerized -l app=spring-petclinic
+oc get route spring-petclinic -n petclinic-containerized -o jsonpath='{.spec.host}'; echo
+```
+
+Open the route URL in a browser to see the same Petclinic application
+now running as a container instead of inside a VM.
+
 ## Validate
 
 ```sh
@@ -273,6 +344,15 @@ oc -n virt-demo get vmi fedora-demo
 
 # Spring Petclinic is running inside the VM
 virtctl -n virt-demo ssh fedora@fedora-demo -- curl -s -o /dev/null -w '%{http_code}' http://localhost:8080
+
+# Tekton pipeline resources
+oc get pipeline -n petclinic-containerized
+oc get task create-dockerfile -n petclinic-containerized
+oc get pvc petclinic-workspace -n petclinic-containerized
+
+# Containerized Petclinic (after pipeline run)
+oc get pods -n petclinic-containerized -l app=spring-petclinic
+oc get route spring-petclinic -n petclinic-containerized
 
 # ACM cnv-mtv-integrations enabled
 oc get multiclusterhub multiclusterhub -n open-cluster-management \

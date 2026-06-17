@@ -1,0 +1,17 @@
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: petclinic-build
+  namespace: petclinic-containerized
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/hook: Skip
+spec:
+  pipelineRef:
+    name: build-and-deploy-petclinic
+  workspaces:
+    - name: source
+      persistentVolumeClaim:
+        claimName: petclinic-workspace
+    - name: maven-settings
+      emptyDir: {}
