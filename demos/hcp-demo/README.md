@@ -75,17 +75,21 @@ oc patch ingresscontroller -n openshift-ingress-operator default \
   --type=json -p '[{"op":"add","path":"/spec/routeAdmission","value":{"wildcardPolicy":"WildcardsAllowed"}}]'
 ```
 
-### 3. Create secrets
+### 3. Create and apply secrets
+
+Secrets are managed out-of-band from GitOps (they are gitignored and not
+included in the Argo CD sync). Generate and apply them before deploying:
 
 ```bash
 ./setup-hcp-secrets.sh ~/pull-secret.json
+oc create namespace clusters --dry-run=client -o yaml | oc apply -f -
+oc apply -f manifests/hcp/pull-secret.yaml
+oc apply -f manifests/hcp/etcd-encryption-secret.yaml
 ```
 
-This generates:
+This generates and applies:
 - `manifests/hcp/pull-secret.yaml` — OpenShift pull secret
 - `manifests/hcp/etcd-encryption-secret.yaml` — random etcd encryption key
-
-Both files are gitignored.
 
 ### 4. Update the release image (optional)
 
