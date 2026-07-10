@@ -1,0 +1,55 @@
+apiVersion: hypershift.openshift.io/v1beta1
+kind: HostedCluster
+metadata:
+  name: hcp-demo
+  namespace: clusters
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  controllerAvailabilityPolicy: SingleReplica
+  dns:
+    baseDomain: ""
+  etcd:
+    managed:
+      storage:
+        persistentVolume:
+          size: 8Gi
+        type: PersistentVolume
+    managementType: Managed
+  fips: false
+  networking:
+    clusterNetwork:
+      - cidr: 10.132.0.0/14
+    networkType: OVNKubernetes
+    serviceNetwork:
+      - cidr: 172.31.0.0/16
+  platform:
+    kubevirt:
+      baseDomainPassthrough: true
+    type: KubeVirt
+  pullSecret:
+    name: hcp-demo-pull-secret
+  release:
+    image: quay.io/openshift-release-dev/ocp-release:4.17.12-x86_64
+  secretEncryption:
+    aescbc:
+      activeKey:
+        name: hcp-demo-etcd-encryption-key
+    type: aescbc
+  services:
+    - service: APIServer
+      servicePublishingStrategy:
+        type: Route
+    - service: OAuthServer
+      servicePublishingStrategy:
+        type: Route
+    - service: Konnectivity
+      servicePublishingStrategy:
+        type: Route
+    - service: Ignition
+      servicePublishingStrategy:
+        type: Route
+    - service: OVNSbDb
+      servicePublishingStrategy:
+        type: Route
+  sshKey: {}

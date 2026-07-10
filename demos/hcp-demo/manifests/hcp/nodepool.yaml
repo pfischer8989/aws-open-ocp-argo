@@ -1,0 +1,27 @@
+apiVersion: hypershift.openshift.io/v1beta1
+kind: NodePool
+metadata:
+  name: hcp-demo
+  namespace: clusters
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  clusterName: hcp-demo
+  replicas: 2
+  management:
+    autoRepair: false
+    upgradeType: Replace
+  nodeDrainTimeout: 0s
+  platform:
+    kubevirt:
+      compute:
+        cores: 4
+        memory: 8Gi
+      rootVolume:
+        persistent:
+          size: 64Gi
+          storageClass: gp3-csi
+        type: Persistent
+    type: KubeVirt
+  release:
+    image: quay.io/openshift-release-dev/ocp-release:4.17.12-x86_64

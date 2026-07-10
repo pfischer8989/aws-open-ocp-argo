@@ -8,5 +8,9 @@ demos/netobserv-demo/manifests/loki-s3-secret.yaml
 # Thanos S3 credentials for ACM Observability — never commit.
 demos/cnv-demo/manifests/observability/thanos-object-storage-secret.yaml
 
+# HCP demo secrets — pull secret and etcd encryption key — never commit.
+demos/hcp-demo/manifests/hcp/pull-secret.yaml
+demos/hcp-demo/manifests/hcp/etcd-encryption-secret.yaml
+
 # Per-user Claude Code settings — not shared.
 .claude/settings.local.json
