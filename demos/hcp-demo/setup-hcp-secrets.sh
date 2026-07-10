@@ -79,8 +79,19 @@ EOF
 
 echo "    Written: ${MANIFESTS_DIR}/etcd-encryption-secret.yaml"
 
+echo "==> Detecting hub cluster base domain..."
+BASE_DOMAIN=$(oc get dns cluster -o jsonpath='{.spec.baseDomain}' 2>/dev/null || true)
+if [[ -z "${BASE_DOMAIN}" ]]; then
+    echo "WARNING: Could not detect base domain. Update hostedcluster.yaml manually:"
+    echo "         Replace REPLACE_WITH_BASE_DOMAIN with your cluster's base domain."
+else
+    echo "    Detected: ${BASE_DOMAIN}"
+    sed -i "s/REPLACE_WITH_BASE_DOMAIN/${BASE_DOMAIN}/" "${MANIFESTS_DIR}/hostedcluster.yaml"
+    echo "    Updated:  ${MANIFESTS_DIR}/hostedcluster.yaml"
+fi
+
 echo ""
-echo "==> Secrets generated successfully."
+echo "==> Setup complete."
 echo ""
 echo "Next steps:"
 echo "  1. Apply the secrets to the cluster (creates the namespace if needed):"

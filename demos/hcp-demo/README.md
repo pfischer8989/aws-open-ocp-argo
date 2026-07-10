@@ -75,23 +75,31 @@ oc patch ingresscontroller -n openshift-ingress-operator default \
   --type=json -p '[{"op":"add","path":"/spec/routeAdmission","value":{"wildcardPolicy":"WildcardsAllowed"}}]'
 ```
 
-### 3. Create and apply secrets
+### 3. Run the setup script
 
-Secrets are managed out-of-band from GitOps (they are gitignored and not
-included in the Argo CD sync). Generate and apply them before deploying:
+The setup script generates secrets and auto-detects the hub cluster's base
+domain (requires `oc` to be logged in):
 
 ```bash
 ./setup-hcp-secrets.sh ~/pull-secret.json
+```
+
+This does three things:
+- Generates `manifests/hcp/pull-secret.yaml` — OpenShift pull secret (gitignored)
+- Generates `manifests/hcp/etcd-encryption-secret.yaml` — random etcd key (gitignored)
+- Updates `manifests/hcp/hostedcluster.yaml` with the hub's base domain
+
+### 4. Apply secrets to the cluster
+
+Secrets are managed out-of-band from GitOps. Apply them before deploying:
+
+```bash
 oc create namespace clusters --dry-run=client -o yaml | oc apply -f -
 oc apply -f manifests/hcp/pull-secret.yaml
 oc apply -f manifests/hcp/etcd-encryption-secret.yaml
 ```
 
-This generates and applies:
-- `manifests/hcp/pull-secret.yaml` — OpenShift pull secret
-- `manifests/hcp/etcd-encryption-secret.yaml` — random etcd encryption key
-
-### 4. Update the release image (optional)
+### 5. Update the release image (optional)
 
 The default release image in `hostedcluster.yaml` and `nodepool.yaml` is
 `4.17.12-x86_64`. To use a different version, update both files to the same
@@ -101,7 +109,7 @@ release image. Find available images at:
 oc adm release info quay.io/openshift-release-dev/ocp-release:4.17.12-x86_64
 ```
 
-### 5. Deploy the Argo CD application
+### 6. Deploy the Argo CD application
 
 ```bash
 oc apply -f application.yaml

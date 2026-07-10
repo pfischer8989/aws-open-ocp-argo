@@ -8,7 +8,7 @@ metadata:
 spec:
   controllerAvailabilityPolicy: SingleReplica
   dns:
-    baseDomain: ""
+    baseDomain: aws.sandbox5165.opentlc.com
   etcd:
     managed:
       storage:
