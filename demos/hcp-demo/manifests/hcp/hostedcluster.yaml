@@ -39,7 +39,9 @@ spec:
   services:
     - service: APIServer
       servicePublishingStrategy:
-        type: NodePort
+        route:
+          hostname: api-hcp-demo.apps.aws.sandbox3768.opentlc.com
+        type: Route
     - service: OAuthServer
       servicePublishingStrategy:
         type: Route

@@ -79,14 +79,18 @@ EOF
 
 echo "    Written: ${MANIFESTS_DIR}/etcd-encryption-secret.yaml"
 
-echo "==> Detecting hub cluster base domain..."
+echo "==> Detecting hub cluster domains..."
 BASE_DOMAIN=$(oc get dns cluster -o jsonpath='{.spec.baseDomain}' 2>/dev/null || true)
-if [[ -z "${BASE_DOMAIN}" ]]; then
-    echo "WARNING: Could not detect base domain. Update hostedcluster.yaml manually:"
+APPS_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}' 2>/dev/null || true)
+if [[ -z "${BASE_DOMAIN}" || -z "${APPS_DOMAIN}" ]]; then
+    echo "WARNING: Could not detect cluster domains. Update hostedcluster.yaml manually:"
     echo "         Replace REPLACE_WITH_BASE_DOMAIN with your cluster's base domain."
+    echo "         Replace REPLACE_WITH_APPS_DOMAIN with your cluster's apps domain."
 else
-    echo "    Detected: ${BASE_DOMAIN}"
+    echo "    Base domain: ${BASE_DOMAIN}"
+    echo "    Apps domain: ${APPS_DOMAIN}"
     sed -i "s/REPLACE_WITH_BASE_DOMAIN/${BASE_DOMAIN}/" "${MANIFESTS_DIR}/hostedcluster.yaml"
+    sed -i "s/REPLACE_WITH_APPS_DOMAIN/${APPS_DOMAIN}/" "${MANIFESTS_DIR}/hostedcluster.yaml"
     echo "    Updated:  ${MANIFESTS_DIR}/hostedcluster.yaml"
 fi
 
