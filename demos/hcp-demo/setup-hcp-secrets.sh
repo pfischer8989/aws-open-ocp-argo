@@ -61,8 +61,7 @@ EOF
 echo "    Written: ${MANIFESTS_DIR}/pull-secret.yaml"
 
 echo "==> Generating etcd-encryption-secret.yaml..."
-ETCD_KEY=$(openssl rand -base64 32)
-ETCD_KEY_B64=$(echo -n "${ETCD_KEY}" | base64 -w0)
+ETCD_KEY_B64=$(openssl rand 32 | base64 -w0)
 
 cat > "${MANIFESTS_DIR}/etcd-encryption-secret.yaml" <<EOF
 apiVersion: v1

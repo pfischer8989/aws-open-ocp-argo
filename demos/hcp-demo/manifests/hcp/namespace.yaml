@@ -5,15 +5,3 @@ metadata:
   name: clusters
   annotations:
     argocd.argoproj.io/sync-wave: "0"
----
-# Pre-create the HyperShift control plane namespace so the UDN is
-# established before the HostedCluster controller schedules pods and VMs.
-# HyperShift adopts this namespace if it already exists.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: clusters-hcp-demo
-  labels:
-    k8s.ovn.org/primary-user-defined-network: ""
-  annotations:
-    argocd.argoproj.io/sync-wave: "0"
