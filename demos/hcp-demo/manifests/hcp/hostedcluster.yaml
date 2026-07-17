@@ -30,7 +30,7 @@ spec:
   pullSecret:
     name: hcp-demo-pull-secret
   release:
-    image: quay.io/openshift-release-dev/ocp-release:4.17.12-x86_64
+    image: quay.io/openshift-release-dev/ocp-release:4.20.29-x86_64
   secretEncryption:
     aescbc:
       activeKey:

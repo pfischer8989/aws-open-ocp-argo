@@ -102,11 +102,11 @@ oc apply -f manifests/hcp/etcd-encryption-secret.yaml
 ### 5. Update the release image (optional)
 
 The default release image in `hostedcluster.yaml` and `nodepool.yaml` is
-`4.17.12-x86_64`. To use a different version, update both files to the same
+`4.20.29-x86_64`. To use a different version, update both files to the same
 release image. Find available images at:
 
 ```bash
-oc adm release info quay.io/openshift-release-dev/ocp-release:4.17.12-x86_64
+oc adm release info quay.io/openshift-release-dev/ocp-release:4.20.29-x86_64
 ```
 
 ### 6. Deploy the Argo CD application
@@ -118,6 +118,30 @@ oc apply -f application.yaml
 Argo CD syncs everything automatically. The full deployment takes 15–30 minutes:
 the CNV operator installs first, then HyperShift enables, and finally the
 HostedCluster and NodePool create the control plane pods and worker VMs.
+
+### 7. Fix the apps DNS wildcard record
+
+The HyperShift DNS operator creates a `*.apps.hcp-demo.<baseDomain>` wildcard
+DNS record in both the public and private Route53 zones, but points it at the
+private-router LB (which only handles API/OAuth/ignition/konnectivity traffic).
+App routes (console, monitoring, user workloads) must go through the management
+cluster's default ingress router instead.
+
+Run this as soon as the HostedCluster CR exists (it reads the base domain from
+the CR, so it must be created first, but the cluster does not need to be fully
+installed yet):
+
+```bash
+./fix-hcp-dns.sh
+```
+
+The script finds every Route53 zone (public and private) that contains the
+wrong wildcard record and corrects it. It is idempotent — safe to re-run if
+the HyperShift DNS operator overwrites the record.
+
+Without this fix the hosted cluster will stay in `Partial` progress because the
+console and ingress canary checks fail (traffic hits the kube-apiserver instead
+of the ingress router, causing a TLS certificate mismatch).
 
 ## Validate
 
@@ -205,6 +229,9 @@ oc get hostedcluster hcp-demo -n clusters -o jsonpath='{.status.conditions}' | p
 ```
 
 Common causes:
+- **DNS wildcard pointing to wrong LB** — if the console operator reports a TLS
+  certificate mismatch (`CN=kubernetes` instead of `CN=openshift-ingress`), run
+  `./fix-hcp-dns.sh` (see Deploy step 7)
 - Pull secret is invalid or missing
 - etcd encryption key is missing
 - CNV operator not fully ready (HyperConverged not Available)
