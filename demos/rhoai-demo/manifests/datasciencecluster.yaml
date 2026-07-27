@@ -1,26 +1,19 @@
-apiVersion: datasciencecluster.opendatahub.io/v1
+apiVersion: datasciencecluster.opendatahub.io/v2
 kind: DataScienceCluster
 metadata:
   name: default-dsc
 spec:
   components:
+    aipipelines:
+      managementState: Managed
     dashboard:
       managementState: Managed
-    workbenches:
-      managementState: Managed
-    datasciencepipelines:
-      managementState: Managed
-    codeflare:
-      managementState: Removed
     kserve:
       managementState: Managed
-      defaultDeploymentMode: RawDeployment
-      serving:
-        managementState: Removed
-        name: knative-serving
+      rawDeploymentServiceConfig: Headless
     kueue:
       managementState: Removed
-    modelmeshserving:
+    modelregistry:
       managementState: Removed
     ray:
       managementState: Removed
@@ -28,3 +21,5 @@ spec:
       managementState: Removed
     trustyai:
       managementState: Removed
+    workbenches:
+      managementState: Managed
