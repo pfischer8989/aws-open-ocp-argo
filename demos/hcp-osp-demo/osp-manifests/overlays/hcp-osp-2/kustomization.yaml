@@ -1,0 +1,88 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+patches:
+  # MetalLB IP address pool for hcp-osp-2
+  - target:
+      kind: IPAddressPool
+      name: osp-pool
+    patch: |
+      - op: replace
+        path: /spec/addresses
+        value:
+          - 10.0.212.128-10.0.212.254
+
+  # NetConfig CIDRs for hcp-osp-2
+  - target:
+      kind: NetConfig
+      name: openstacknetconfig
+    patch: |
+      - op: replace
+        path: /spec/networks/0/subnets/0/cidr
+        value: "192.168.123.0/24"
+      - op: replace
+        path: /spec/networks/0/subnets/0/gateway
+        value: "192.168.123.1"
+      - op: replace
+        path: /spec/networks/0/subnets/0/allocationRanges/0/start
+        value: "192.168.123.100"
+      - op: replace
+        path: /spec/networks/0/subnets/0/allocationRanges/0/end
+        value: "192.168.123.200"
+      - op: replace
+        path: /spec/networks/1/subnets/0/cidr
+        value: "172.18.0.0/24"
+      - op: replace
+        path: /spec/networks/1/subnets/0/allocationRanges/0/start
+        value: "172.18.0.100"
+      - op: replace
+        path: /spec/networks/1/subnets/0/allocationRanges/0/end
+        value: "172.18.0.200"
+      - op: replace
+        path: /spec/networks/2/subnets/0/cidr
+        value: "172.20.0.0/24"
+      - op: replace
+        path: /spec/networks/2/subnets/0/allocationRanges/0/start
+        value: "172.20.0.100"
+      - op: replace
+        path: /spec/networks/2/subnets/0/allocationRanges/0/end
+        value: "172.20.0.200"
+      - op: replace
+        path: /spec/networks/3/subnets/0/cidr
+        value: "172.22.0.0/24"
+      - op: replace
+        path: /spec/networks/3/subnets/0/allocationRanges/0/start
+        value: "172.22.0.100"
+      - op: replace
+        path: /spec/networks/3/subnets/0/allocationRanges/0/end
+        value: "172.22.0.200"
+
+  # OpenStackControlPlane DNS server
+  - target:
+      kind: OpenStackControlPlane
+      name: controlplane
+    patch: |
+      - op: replace
+        path: /spec/dns/template/options/0/values/0
+        value: "10.0.212.5"
+
+  # DataPlaneNodeSet EDPM node IPs for hcp-osp-2
+  - target:
+      kind: OpenStackDataPlaneNodeSet
+      name: edpm-compute
+    patch: |
+      - op: replace
+        path: /spec/nodes/edpm-compute-0/ansible/ansibleHost
+        value: "10.0.212.10"
+      - op: replace
+        path: /spec/nodes/edpm-compute-0/networks/0/fixedIP
+        value: "192.168.123.10"
+      - op: replace
+        path: /spec/nodes/edpm-compute-1/ansible/ansibleHost
+        value: "10.0.212.11"
+      - op: replace
+        path: /spec/nodes/edpm-compute-1/networks/0/fixedIP
+        value: "192.168.123.11"

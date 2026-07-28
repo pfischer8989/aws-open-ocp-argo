@@ -1,0 +1,43 @@
+apiVersion: network.openstack.org/v1beta1
+kind: NetConfig
+metadata:
+  name: openstacknetconfig
+  namespace: openstack
+spec:
+  networks:
+    - name: CtlPlane
+      dnsDomain: ctlplane.openstack.local
+      subnets:
+        - name: subnet1
+          allocationRanges:
+            - start: REPLACE_CTLPLANE_ALLOC_START
+              end: REPLACE_CTLPLANE_ALLOC_END
+          cidr: REPLACE_CTLPLANE_CIDR
+          gateway: REPLACE_CTLPLANE_GATEWAY
+    - name: InternalApi
+      dnsDomain: internalapi.openstack.local
+      subnets:
+        - name: subnet1
+          allocationRanges:
+            - start: REPLACE_INTERNALAPI_ALLOC_START
+              end: REPLACE_INTERNALAPI_ALLOC_END
+          cidr: REPLACE_INTERNALAPI_CIDR
+          vlan: 20
+    - name: Storage
+      dnsDomain: storage.openstack.local
+      subnets:
+        - name: subnet1
+          allocationRanges:
+            - start: REPLACE_STORAGE_ALLOC_START
+              end: REPLACE_STORAGE_ALLOC_END
+          cidr: REPLACE_STORAGE_CIDR
+          vlan: 21
+    - name: Tenant
+      dnsDomain: tenant.openstack.local
+      subnets:
+        - name: subnet1
+          allocationRanges:
+            - start: REPLACE_TENANT_ALLOC_START
+              end: REPLACE_TENANT_ALLOC_END
+          cidr: REPLACE_TENANT_CIDR
+          vlan: 22

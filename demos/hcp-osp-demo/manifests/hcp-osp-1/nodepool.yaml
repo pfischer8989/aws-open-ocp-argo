@@ -1,0 +1,27 @@
+apiVersion: hypershift.openshift.io/v1beta1
+kind: NodePool
+metadata:
+  name: hcp-osp-1
+  namespace: clusters
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  clusterName: hcp-osp-1
+  replicas: 3
+  management:
+    autoRepair: false
+    upgradeType: Replace
+  nodeDrainTimeout: 0s
+  platform:
+    kubevirt:
+      compute:
+        cores: 8
+        memory: 32Gi
+      rootVolume:
+        persistent:
+          size: 120Gi
+          storageClass: gp3-csi
+        type: Persistent
+    type: KubeVirt
+  release:
+    image: quay.io/openshift-release-dev/ocp-release:4.17.20-x86_64

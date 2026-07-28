@@ -12,5 +12,11 @@ demos/cnv-demo/manifests/observability/thanos-object-storage-secret.yaml
 demos/hcp-demo/manifests/hcp/pull-secret.yaml
 demos/hcp-demo/manifests/hcp/etcd-encryption-secret.yaml
 
+# HCP-OSP demo secrets — per-cluster pull secrets and etcd encryption keys.
+demos/hcp-osp-demo/manifests/hcp-osp-1/pull-secret.yaml
+demos/hcp-osp-demo/manifests/hcp-osp-1/etcd-encryption-secret.yaml
+demos/hcp-osp-demo/manifests/hcp-osp-2/pull-secret.yaml
+demos/hcp-osp-demo/manifests/hcp-osp-2/etcd-encryption-secret.yaml
+
 # Per-user Claude Code settings — not shared.
 .claude/settings.local.json

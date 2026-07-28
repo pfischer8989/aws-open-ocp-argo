@@ -1,0 +1,157 @@
+apiVersion: core.openstack.org/v1beta1
+kind: OpenStackControlPlane
+metadata:
+  name: controlplane
+  namespace: openstack
+spec:
+  secret: osp-secret
+  storageClass: gp3-csi
+
+  tls:
+    ingress:
+      enabled: true
+      ca:
+        duration: 87600h
+      cert:
+        duration: 43800h
+    podLevel:
+      enabled: true
+      internal:
+        ca:
+          duration: 87600h
+        cert:
+          duration: 43800h
+      ovn:
+        ca:
+          duration: 87600h
+        cert:
+          duration: 43800h
+
+  dns:
+    template:
+      replicas: 1
+      options:
+        - key: server
+          values:
+            - REPLACE_DNS_SERVER
+
+  keystone:
+    template:
+      databaseInstance: openstack
+      secret: osp-secret
+
+  galera:
+    templates:
+      openstack:
+        storageRequest: 10Gi
+        storageClass: gp3-csi
+        secret: osp-secret
+        replicas: 1
+
+  rabbitmq:
+    templates:
+      rabbitmq:
+        replicas: 1
+
+  memcached:
+    templates:
+      memcached:
+        replicas: 1
+
+  ovn:
+    template:
+      ovnDBCluster:
+        ovndbcluster-nb:
+          replicas: 1
+          dbType: NB
+        ovndbcluster-sb:
+          replicas: 1
+          dbType: SB
+      ovnNorthd:
+        replicas: 1
+      ovnController:
+        networkAttachment: tenant
+
+  neutron:
+    template:
+      databaseInstance: openstack
+      secret: osp-secret
+      networkAttachments:
+        - internalapi
+
+  nova:
+    template:
+      secret: osp-secret
+      apiServiceTemplate:
+        replicas: 1
+      metadataServiceTemplate:
+        replicas: 1
+      schedulerServiceTemplate:
+        replicas: 1
+
+  glance:
+    template:
+      databaseInstance: openstack
+      storageClass: gp3-csi
+      storageRequest: 10Gi
+      glanceAPIs:
+        default:
+          replicas: 1
+          type: single
+          networkAttachments:
+            - storage
+
+  cinder:
+    template:
+      databaseInstance: openstack
+      secret: osp-secret
+      cinderAPI:
+        replicas: 1
+        networkAttachments:
+          - internalapi
+      cinderScheduler:
+        replicas: 1
+      cinderVolumes: {}
+
+  placement:
+    template:
+      databaseInstance: openstack
+      secret: osp-secret
+
+  horizon:
+    template:
+      replicas: 1
+      secret: osp-secret
+
+  heat:
+    template:
+      databaseInstance: openstack
+      secret: osp-secret
+      heatAPI:
+        replicas: 1
+      heatEngine:
+        replicas: 1
+
+  barbican:
+    template:
+      databaseInstance: openstack
+      secret: osp-secret
+      barbicanAPI:
+        replicas: 1
+      barbicanWorker:
+        replicas: 1
+
+  ironic:
+    enabled: false
+
+  octavia:
+    enabled: false
+
+  manila:
+    enabled: false
+
+  swift:
+    enabled: false
+
+  telemetry:
+    enabled: false

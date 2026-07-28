@@ -1,0 +1,9 @@
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: osp-pool
+  namespace: metallb-system
+spec:
+  addresses:
+    - REPLACE_WITH_METALLB_RANGE
+  autoAssign: true

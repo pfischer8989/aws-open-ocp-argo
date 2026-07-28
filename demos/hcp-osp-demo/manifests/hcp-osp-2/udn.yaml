@@ -1,0 +1,15 @@
+apiVersion: k8s.ovn.org/v1
+kind: UserDefinedNetwork
+metadata:
+  name: hcp-worker-udn
+  namespace: clusters-hcp-osp-2
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  topology: Layer2
+  layer2:
+    role: Primary
+    subnets:
+      - "10.202.0.0/16"
+    ipam:
+      lifecycle: Persistent
