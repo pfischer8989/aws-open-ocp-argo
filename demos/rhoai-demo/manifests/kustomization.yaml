@@ -6,4 +6,3 @@ resources:
   - cluster-config
   - dscinitialization.yaml
   - datasciencecluster.yaml
-  - granite-llm
