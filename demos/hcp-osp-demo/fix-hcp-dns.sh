@@ -30,8 +30,9 @@ echo "==> Fixing apps wildcard DNS for HostedCluster ${CLUSTER_NS}/${CLUSTER_NAM
 # Get the hosted cluster's base domain
 BASE_DOMAIN=$(oc get hostedcluster "${CLUSTER_NAME}" -n "${CLUSTER_NS}" \
   -o jsonpath='{.spec.dns.baseDomain}')
-APPS_WILDCARD="\\052.apps.${CLUSTER_NAME}.${BASE_DOMAIN}"
-echo "    Wildcard record: *.apps.${CLUSTER_NAME}.${BASE_DOMAIN}"
+APPS_WILDCARD_QUERY="\\052.apps.${CLUSTER_NAME}.${BASE_DOMAIN}"
+APPS_WILDCARD="*.apps.${CLUSTER_NAME}.${BASE_DOMAIN}"
+echo "    Wildcard record: ${APPS_WILDCARD}"
 
 # Get the management cluster's default ingress LB
 MGMT_INGRESS_LB=$(oc get svc router-default -n openshift-ingress \
@@ -87,19 +88,17 @@ for ZONE_ID in ${ALL_ZONE_IDS}; do
 
   # Check if this zone has the wildcard record
   CURRENT_TARGET=$(aws route53 list-resource-record-sets --hosted-zone-id "${ZONE_ID}" \
-    --query "ResourceRecordSets[?Name=='${APPS_WILDCARD}.'].AliasTarget.DNSName" \
+    --query "ResourceRecordSets[?Name=='${APPS_WILDCARD_QUERY}.'].AliasTarget.DNSName" \
     --output text 2>/dev/null | sed 's/\.$//')
 
   if [[ -z "${CURRENT_TARGET}" || "${CURRENT_TARGET}" == "None" ]]; then
-    continue
-  fi
-
-  if [[ "${CURRENT_TARGET}" == "${MGMT_INGRESS_LB}" ]]; then
+    echo "    Zone ${ZONE_ID} (${LABEL} ${ZONE_NAME}): creating -> ${MGMT_INGRESS_LB}"
+  elif [[ "${CURRENT_TARGET}" == "${MGMT_INGRESS_LB}" ]]; then
     echo "    Zone ${ZONE_ID} (${LABEL} ${ZONE_NAME}): already correct"
     continue
+  else
+    echo "    Zone ${ZONE_ID} (${LABEL} ${ZONE_NAME}): ${CURRENT_TARGET} -> ${MGMT_INGRESS_LB}"
   fi
-
-  echo "    Zone ${ZONE_ID} (${LABEL} ${ZONE_NAME}): ${CURRENT_TARGET} -> ${MGMT_INGRESS_LB}"
   aws route53 change-resource-record-sets --hosted-zone-id "${ZONE_ID}" --change-batch "{
     \"Changes\": [{
       \"Action\": \"UPSERT\",

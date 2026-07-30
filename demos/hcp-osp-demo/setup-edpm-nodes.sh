@@ -287,7 +287,7 @@ launch_edpm() {
     --query 'Reservations[].Instances[0].InstanceId' --output text 2>/dev/null || echo "None")
 
   if [[ "$existing" != "None" && -n "$existing" ]]; then
-    echo "  Already exists: $name ($existing)"
+    echo "  Already exists: $name ($existing)" >&2
     echo "$existing"
     return
   fi
@@ -306,7 +306,7 @@ launch_edpm() {
     --user-data "$EDPM_USERDATA" \
     --query 'Instances[0].InstanceId' --output text)
 
-  echo "  Created: $name ($instance_id)"
+  echo "  Created: $name ($instance_id)" >&2
   echo "$instance_id"
 }
 
