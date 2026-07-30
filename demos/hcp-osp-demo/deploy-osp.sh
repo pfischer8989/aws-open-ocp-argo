@@ -109,8 +109,21 @@ for CLUSTER in "${CLUSTERS[@]}"; do
   oc --kubeconfig="$GUEST_KC" apply -f "${OSP_MANIFESTS}/base/metallb/metallb.yaml"
 
   wait_for_csv "$GUEST_KC" "openstack-operators" "openstack-operator" 900
-  wait_for_crd "$GUEST_KC" "openstackcontrolplanes.core.openstack.org" 300
-  wait_for_crd "$GUEST_KC" "openstackdataplanenodesets.dataplane.openstack.org" 300
+  wait_for_crd "$GUEST_KC" "openstacks.operator.openstack.org" 300
+
+  echo "  Creating OpenStack CR to trigger sub-operator installation..."
+  oc --kubeconfig="$GUEST_KC" apply -f - <<'OSCR'
+apiVersion: operator.openstack.org/v1beta1
+kind: OpenStack
+metadata:
+  name: openstack
+  namespace: openstack-operators
+spec: {}
+OSCR
+
+  echo "  Waiting for sub-operator CRDs..."
+  wait_for_crd "$GUEST_KC" "openstackcontrolplanes.core.openstack.org" 600
+  wait_for_crd "$GUEST_KC" "openstackdataplanenodesets.dataplane.openstack.org" 600
   echo ""
 
   # Stage 3: Create OSP secrets

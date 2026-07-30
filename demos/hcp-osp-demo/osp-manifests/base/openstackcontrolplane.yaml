@@ -5,7 +5,7 @@ metadata:
   namespace: openstack
 spec:
   secret: osp-secret
-  storageClass: gp3-csi
+  storageClass: kubevirt-csi-infra-default
 
   tls:
     ingress:
@@ -44,13 +44,20 @@ spec:
     templates:
       openstack:
         storageRequest: 10Gi
-        storageClass: gp3-csi
+        storageClass: kubevirt-csi-infra-default
+        secret: osp-secret
+        replicas: 1
+      openstack-cell1:
+        storageRequest: 10Gi
+        storageClass: kubevirt-csi-infra-default
         secret: osp-secret
         replicas: 1
 
   rabbitmq:
     templates:
       rabbitmq:
+        replicas: 1
+      rabbitmq-cell1:
         replicas: 1
 
   memcached:
@@ -64,9 +71,11 @@ spec:
         ovndbcluster-nb:
           replicas: 1
           dbType: NB
+          storageRequest: 10Gi
         ovndbcluster-sb:
           replicas: 1
           dbType: SB
+          storageRequest: 10Gi
       ovnNorthd:
         replicas: 1
       ovnController:
@@ -92,8 +101,11 @@ spec:
   glance:
     template:
       databaseInstance: openstack
-      storageClass: gp3-csi
+      secret: osp-secret
+      storageClass: kubevirt-csi-infra-default
       storageRequest: 10Gi
+      imageCache:
+        size: 10Gi
       glanceAPIs:
         default:
           replicas: 1
@@ -129,6 +141,7 @@ spec:
       secret: osp-secret
       heatAPI:
         replicas: 1
+      heatCfnAPI: {}
       heatEngine:
         replicas: 1
 
@@ -136,8 +149,10 @@ spec:
     template:
       databaseInstance: openstack
       secret: osp-secret
+      serviceAccount: barbican
       barbicanAPI:
         replicas: 1
+      barbicanKeystoneListener: {}
       barbicanWorker:
         replicas: 1
 

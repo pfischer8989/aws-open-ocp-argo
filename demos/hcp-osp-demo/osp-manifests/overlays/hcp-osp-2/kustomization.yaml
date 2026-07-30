@@ -3,6 +3,10 @@ kind: Kustomization
 
 resources:
   - ../../base
+  - nad-ctlplane.yaml
+  - nad-internalapi.yaml
+  - nad-storage.yaml
+  - nad-tenant.yaml
 
 patches:
   # MetalLB IP address pool for hcp-osp-2

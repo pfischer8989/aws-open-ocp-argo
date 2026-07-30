@@ -8,9 +8,5 @@ resources:
   - metallb-ipaddresspool.yaml
   - metallb-l2advertisement.yaml
   - netconfig.yaml
-  - nad-ctlplane.yaml
-  - nad-internalapi.yaml
-  - nad-storage.yaml
-  - nad-tenant.yaml
   - openstackcontrolplane.yaml
   - openstackdataplanenodeset.yaml
