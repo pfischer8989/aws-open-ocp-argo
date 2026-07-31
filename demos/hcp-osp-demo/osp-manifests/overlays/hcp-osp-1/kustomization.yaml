@@ -9,15 +9,39 @@ resources:
   - nad-tenant.yaml
 
 patches:
-  # MetalLB IP address pool for hcp-osp-1
+  # MetalLB IP address pools for hcp-osp-1
   - target:
       kind: IPAddressPool
-      name: osp-pool
+      name: ctlplane
     patch: |
       - op: replace
         path: /spec/addresses
         value:
           - 10.0.210.128-10.0.210.254
+  - target:
+      kind: IPAddressPool
+      name: internalapi
+    patch: |
+      - op: replace
+        path: /spec/addresses
+        value:
+          - 10.0.211.128-10.0.211.254
+  - target:
+      kind: IPAddressPool
+      name: storage
+    patch: |
+      - op: replace
+        path: /spec/addresses
+        value:
+          - 10.0.212.128-10.0.212.254
+  - target:
+      kind: IPAddressPool
+      name: tenant
+    patch: |
+      - op: replace
+        path: /spec/addresses
+        value:
+          - 10.0.213.128-10.0.213.254
 
   # NetConfig CIDRs for hcp-osp-1
   - target:
@@ -26,43 +50,43 @@ patches:
     patch: |
       - op: replace
         path: /spec/networks/0/subnets/0/cidr
-        value: "192.168.122.0/24"
+        value: "10.0.210.0/24"
       - op: replace
         path: /spec/networks/0/subnets/0/gateway
-        value: "192.168.122.1"
+        value: "10.0.210.1"
       - op: replace
         path: /spec/networks/0/subnets/0/allocationRanges/0/start
-        value: "192.168.122.100"
+        value: "10.0.210.30"
       - op: replace
         path: /spec/networks/0/subnets/0/allocationRanges/0/end
-        value: "192.168.122.200"
+        value: "10.0.210.70"
       - op: replace
         path: /spec/networks/1/subnets/0/cidr
-        value: "172.17.0.0/24"
+        value: "10.0.211.0/24"
       - op: replace
         path: /spec/networks/1/subnets/0/allocationRanges/0/start
-        value: "172.17.0.100"
+        value: "10.0.211.30"
       - op: replace
         path: /spec/networks/1/subnets/0/allocationRanges/0/end
-        value: "172.17.0.200"
+        value: "10.0.211.70"
       - op: replace
         path: /spec/networks/2/subnets/0/cidr
-        value: "172.19.0.0/24"
+        value: "10.0.212.0/24"
       - op: replace
         path: /spec/networks/2/subnets/0/allocationRanges/0/start
-        value: "172.19.0.100"
+        value: "10.0.212.30"
       - op: replace
         path: /spec/networks/2/subnets/0/allocationRanges/0/end
-        value: "172.19.0.200"
+        value: "10.0.212.70"
       - op: replace
         path: /spec/networks/3/subnets/0/cidr
-        value: "172.21.0.0/24"
+        value: "10.0.213.0/24"
       - op: replace
         path: /spec/networks/3/subnets/0/allocationRanges/0/start
-        value: "172.21.0.100"
+        value: "10.0.213.30"
       - op: replace
         path: /spec/networks/3/subnets/0/allocationRanges/0/end
-        value: "172.21.0.200"
+        value: "10.0.213.70"
 
   # OpenStackControlPlane DNS server
   - target:
@@ -83,10 +107,28 @@ patches:
         value: "10.0.210.10"
       - op: replace
         path: /spec/nodes/edpm-compute-0/networks/0/fixedIP
-        value: "192.168.122.10"
+        value: "10.0.210.10"
+      - op: add
+        path: /spec/nodes/edpm-compute-0/networks/1/fixedIP
+        value: "10.0.211.10"
+      - op: add
+        path: /spec/nodes/edpm-compute-0/networks/2/fixedIP
+        value: "10.0.212.10"
+      - op: add
+        path: /spec/nodes/edpm-compute-0/networks/3/fixedIP
+        value: "10.0.213.10"
       - op: replace
         path: /spec/nodes/edpm-compute-1/ansible/ansibleHost
         value: "10.0.210.11"
       - op: replace
         path: /spec/nodes/edpm-compute-1/networks/0/fixedIP
-        value: "192.168.122.11"
+        value: "10.0.210.11"
+      - op: add
+        path: /spec/nodes/edpm-compute-1/networks/1/fixedIP
+        value: "10.0.211.11"
+      - op: add
+        path: /spec/nodes/edpm-compute-1/networks/2/fixedIP
+        value: "10.0.212.11"
+      - op: add
+        path: /spec/nodes/edpm-compute-1/networks/3/fixedIP
+        value: "10.0.213.11"

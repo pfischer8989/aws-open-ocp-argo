@@ -1,9 +1,39 @@
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
-  name: osp-pool
+  name: ctlplane
   namespace: metallb-system
 spec:
   addresses:
-    - REPLACE_WITH_METALLB_RANGE
+    - REPLACE_CTLPLANE_METALLB_RANGE
+  autoAssign: true
+---
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: internalapi
+  namespace: metallb-system
+spec:
+  addresses:
+    - REPLACE_INTERNALAPI_METALLB_RANGE
+  autoAssign: true
+---
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: storage
+  namespace: metallb-system
+spec:
+  addresses:
+    - REPLACE_STORAGE_METALLB_RANGE
+  autoAssign: true
+---
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: tenant
+  namespace: metallb-system
+spec:
+  addresses:
+    - REPLACE_TENANT_METALLB_RANGE
   autoAssign: true

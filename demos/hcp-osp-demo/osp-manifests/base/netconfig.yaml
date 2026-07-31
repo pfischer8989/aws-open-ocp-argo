@@ -22,7 +22,6 @@ spec:
             - start: REPLACE_INTERNALAPI_ALLOC_START
               end: REPLACE_INTERNALAPI_ALLOC_END
           cidr: REPLACE_INTERNALAPI_CIDR
-          vlan: 20
     - name: Storage
       dnsDomain: storage.openstack.local
       subnets:
@@ -31,7 +30,6 @@ spec:
             - start: REPLACE_STORAGE_ALLOC_START
               end: REPLACE_STORAGE_ALLOC_END
           cidr: REPLACE_STORAGE_CIDR
-          vlan: 21
     - name: Tenant
       dnsDomain: tenant.openstack.local
       subnets:
@@ -40,4 +38,3 @@ spec:
             - start: REPLACE_TENANT_ALLOC_START
               end: REPLACE_TENANT_ALLOC_END
           cidr: REPLACE_TENANT_CIDR
-          vlan: 22

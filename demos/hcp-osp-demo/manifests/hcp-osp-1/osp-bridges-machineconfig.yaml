@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: osp-bridges-machineconfig
+  namespace: clusters
+data:
+  config: |
+    apiVersion: machineconfiguration.openshift.io/v1
+    kind: MachineConfig
+    metadata:
+      name: 99-osp-bridges
+      labels:
+        machineconfiguration.openshift.io/role: worker
+    spec:
+      config:
+        ignition:
+          version: 3.2.0
+        storage:
+          files:
+            - path: /etc/NetworkManager/system-connections/br-ctlplane.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-ctlplane
+                  type=bridge
+                  interface-name=br-ctlplane
+                  autoconnect=true
+                  [bridge]
+                  stp=false
+                  [ipv4]
+                  method=disabled
+                  [ipv6]
+                  method=disabled
+            - path: /etc/NetworkManager/system-connections/br-ctlplane-port.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-ctlplane-port
+                  type=ethernet
+                  interface-name=enp2s0
+                  master=br-ctlplane
+                  slave-type=bridge
+                  autoconnect=true
+            - path: /etc/NetworkManager/system-connections/br-intapi.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-intapi
+                  type=bridge
+                  interface-name=br-intapi
+                  autoconnect=true
+                  [bridge]
+                  stp=false
+                  [ipv4]
+                  method=disabled
+                  [ipv6]
+                  method=disabled
+            - path: /etc/NetworkManager/system-connections/br-intapi-port.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-intapi-port
+                  type=ethernet
+                  interface-name=enp3s0
+                  master=br-intapi
+                  slave-type=bridge
+                  autoconnect=true
+            - path: /etc/NetworkManager/system-connections/br-storage.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-storage
+                  type=bridge
+                  interface-name=br-storage
+                  autoconnect=true
+                  [bridge]
+                  stp=false
+                  [ipv4]
+                  method=disabled
+                  [ipv6]
+                  method=disabled
+            - path: /etc/NetworkManager/system-connections/br-storage-port.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-storage-port
+                  type=ethernet
+                  interface-name=enp4s0
+                  master=br-storage
+                  slave-type=bridge
+                  autoconnect=true
+            - path: /etc/NetworkManager/system-connections/br-tenant.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-tenant
+                  type=bridge
+                  interface-name=br-tenant
+                  autoconnect=true
+                  [bridge]
+                  stp=false
+                  [ipv4]
+                  method=disabled
+                  [ipv6]
+                  method=disabled
+            - path: /etc/NetworkManager/system-connections/br-tenant-port.nmconnection
+              mode: 0600
+              overwrite: true
+              contents:
+                inline: |
+                  [connection]
+                  id=br-tenant-port
+                  type=ethernet
+                  interface-name=enp5s0
+                  master=br-tenant
+                  slave-type=bridge
+                  autoconnect=true

@@ -16,12 +16,41 @@ spec:
     ansibleSSHPrivateKeySecret: dataplane-ansible-ssh-private-key
     ansible:
       ansibleUser: ec2-user
+      ansibleVarsFrom:
+        - secretRef:
+            name: subscription-manager
       ansibleVars:
         edpm_network_config_hide_sensitive_logs: false
         edpm_sshd_allowed_ranges:
           - 0.0.0.0/0
         gather_facts: false
         enable_debug: false
+        edpm_bootstrap_command: |
+          sed -i 's/^manage_repos = 0/manage_repos = 1/' /etc/rhsm/rhsm.conf
+          if ! subscription-manager identity &>/dev/null; then
+            subscription-manager register \
+              --activationkey={{ rhsm_activation_key }} \
+              --org={{ rhsm_org_id }}
+          fi
+          subscription-manager release --set=9.4
+          subscription-manager repos --disable="*" \
+            --enable=rhel-9-for-x86_64-baseos-eus-rpms \
+            --enable=rhel-9-for-x86_64-appstream-eus-rpms \
+            --enable=rhel-9-for-x86_64-highavailability-eus-rpms \
+            --enable=fast-datapath-for-rhel-9-x86_64-rpms \
+            --enable=rhoso-18.0-for-rhel-9-x86_64-rpms \
+            --enable=rhceph-7-tools-for-rhel-9-x86_64-rpms > /dev/null 2>&1
+          getent group hugetlbfs >/dev/null 2>&1 || groupadd hugetlbfs
+        rhc_release: "9.4"
+        rhc_repositories:
+          - {name: "*", state: disabled}
+          - {name: "rhel-9-for-x86_64-baseos-eus-rpms", state: enabled}
+          - {name: "rhel-9-for-x86_64-appstream-eus-rpms", state: enabled}
+          - {name: "rhel-9-for-x86_64-highavailability-eus-rpms", state: enabled}
+          - {name: "fast-datapath-for-rhel-9-x86_64-rpms", state: enabled}
+          - {name: "rhoso-18.0-for-rhel-9-x86_64-rpms", state: enabled}
+          - {name: "rhceph-7-tools-for-rhel-9-x86_64-rpms", state: enabled}
+        edpm_bootstrap_release_version_package: []
 
   nodes:
     edpm-compute-0:
@@ -56,8 +85,7 @@ spec:
           subnetName: subnet1
 
   services:
-    - configure-network
-    - validate-network
+    - bootstrap
     - install-os
     - configure-os
     - ssh-known-hosts

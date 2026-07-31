@@ -12,6 +12,8 @@ spec:
     autoRepair: false
     upgradeType: Replace
   nodeDrainTimeout: 0s
+  config:
+    - name: osp-bridges-machineconfig
   platform:
     kubevirt:
       compute:
@@ -22,6 +24,13 @@ spec:
           size: 120Gi
           storageClass: gp3-csi
         type: Persistent
+      additionalNetworks:
+        - name: br-ctlplane
+        - name: br-intapi
+        - name: br-storage
+        - name: br-tenant
+      nodeSelector:
+        topology.kubernetes.io/zone: REPLACE_AZ
     type: KubeVirt
   release:
     image: quay.io/openshift-release-dev/ocp-release:4.18.34-x86_64

@@ -9,12 +9,11 @@ spec:
       "cniVersion": "0.3.1",
       "name": "tenant",
       "type": "bridge",
-      "bridge": "ospbr",
-      "vlan": 22,
+      "bridge": "br-tenant",
       "ipam": {
         "type": "whereabouts",
-        "range": "172.21.0.0/24",
-        "range_start": "172.21.0.30",
-        "range_end": "172.21.0.70"
+        "range": "10.0.213.0/24",
+        "range_start": "10.0.213.30",
+        "range_end": "10.0.213.70"
       }
     }

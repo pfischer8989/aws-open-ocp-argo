@@ -6,3 +6,8 @@ resources:
   - networkpolicy-router.yaml
   - hostedcluster.yaml
   - nodepool.yaml
+  - nad-br-ctlplane.yaml
+  - nad-br-intapi.yaml
+  - nad-br-storage.yaml
+  - nad-br-tenant.yaml
+  - osp-bridges-machineconfig.yaml

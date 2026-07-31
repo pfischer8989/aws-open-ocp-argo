@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Creates the AWS infrastructure for EDPM compute nodes:
-#   1. Two VPC transit subnets (one per OSP instance)
-#   2. Security group for EDPM traffic
-#   3. EC2 key pair for SSH access
-#   4. 4x RHEL 9.4 EC2 instances (2 per OSP instance)
-#   5. ENIs on hub worker nodes for transit subnet connectivity
+# Creates the AWS infrastructure for EDPM compute nodes with per-network subnets:
+#   1. Groups hub workers by AZ and assigns AZs to OSP clusters
+#   2. Creates 4 subnets per OSP cluster (ctlplane, internalapi, storage, tenant)
+#   3. Creates ENIs on hub workers (4 per worker) and EDPM nodes (3 additional)
+#   4. Applies NMState NNCPs on hub workers to create bridges
+#   5. Launches 4x RHEL 9.4 EC2 instances (2 per OSP cluster)
 #
 # Prerequisites:
 #   - aws CLI configured with credentials
 #   - oc CLI logged into the hub cluster
 #   - jq installed
+#   - NMState operator installed on hub (manifests/operators/nmstate/)
 #
 # Usage:
 #   export KUBECONFIG=/path/to/kubeconfig
@@ -25,6 +26,21 @@ KEY_NAME="hcp-osp-edpm-key"
 KEY_FILE="$HOME/.ssh/${KEY_NAME}.pem"
 SG_NAME="hcp-osp-edpm"
 EDPM_INSTANCE_TYPE="${EDPM_INSTANCE_TYPE:-m5.xlarge}"
+
+# Network definitions per OSP cluster
+# Each cluster gets 4 subnets: ctlplane, internalapi, storage, tenant
+declare -A OSP_SUBNETS
+OSP_SUBNETS[osp-1-ctlplane]="210"
+OSP_SUBNETS[osp-1-internalapi]="211"
+OSP_SUBNETS[osp-1-storage]="212"
+OSP_SUBNETS[osp-1-tenant]="213"
+OSP_SUBNETS[osp-2-ctlplane]="220"
+OSP_SUBNETS[osp-2-internalapi]="221"
+OSP_SUBNETS[osp-2-storage]="222"
+OSP_SUBNETS[osp-2-tenant]="223"
+
+NETWORKS=("ctlplane" "internalapi" "storage" "tenant")
+BRIDGE_NAMES=("br-ctlplane" "br-intapi" "br-storage" "br-tenant")
 
 echo "=== HCP-OSP Demo: EDPM Node Infrastructure Setup ==="
 echo ""
@@ -58,7 +74,10 @@ VPC_PREFIX=$(echo "$VPC_CIDR" | cut -d. -f1-2)
 
 echo "  VPC:      $VPC_ID ($VPC_CIDR)"
 
-# Find all running worker instances
+# --- Group workers by AZ ---
+echo ""
+echo "Grouping workers by availability zone..."
+
 WORKER_INSTANCES=$(aws ec2 describe-instances --region "$REGION" \
   --filters \
     "Name=tag:kubernetes.io/cluster/${INFRA_NAME},Values=owned" \
@@ -66,40 +85,41 @@ WORKER_INSTANCES=$(aws ec2 describe-instances --region "$REGION" \
   --query 'Reservations[].Instances[?Tags[?Key==`Name` && contains(Value, `worker`)]].{Id:InstanceId,Az:Placement.AvailabilityZone}' \
   --output json | jq -c '.[] | .[]')
 
-WORKER_COUNT=$(echo "$WORKER_INSTANCES" | wc -l)
-echo "  Workers:  $WORKER_COUNT running"
+declare -A AZ_WORKERS
+declare -A AZ_WORKER_COUNT
+while IFS= read -r worker; do
+  az=$(echo "$worker" | jq -r '.Az')
+  id=$(echo "$worker" | jq -r '.Id')
+  AZ_WORKERS[$az]+="$id "
+  AZ_WORKER_COUNT[$az]=$(( ${AZ_WORKER_COUNT[$az]:-0} + 1 ))
+done <<< "$WORKER_INSTANCES"
 
-# Pick the first two workers for ENI attachment (one per transit subnet)
-WORKER_1=$(echo "$WORKER_INSTANCES" | head -1)
-WORKER_2=$(echo "$WORKER_INSTANCES" | head -2 | tail -1)
-WORKER_1_ID=$(echo "$WORKER_1" | jq -r '.Id')
-WORKER_1_AZ=$(echo "$WORKER_1" | jq -r '.Az')
-WORKER_2_ID=$(echo "$WORKER_2" | jq -r '.Id')
-WORKER_2_AZ=$(echo "$WORKER_2" | jq -r '.Az')
+for az in "${!AZ_WORKERS[@]}"; do
+  echo "  $az: ${AZ_WORKER_COUNT[$az]} workers (${AZ_WORKERS[$az]})"
+done
 
-echo "  Worker 1: $WORKER_1_ID ($WORKER_1_AZ)"
-echo "  Worker 2: $WORKER_2_ID ($WORKER_2_AZ)"
+# Pick the two AZs with the most workers
+SORTED_AZS=($(for az in "${!AZ_WORKER_COUNT[@]}"; do
+  echo "${AZ_WORKER_COUNT[$az]} $az"
+done | sort -rn | awk '{print $2}'))
+
+OSP1_AZ="${SORTED_AZS[0]}"
+OSP2_AZ="${SORTED_AZS[1]}"
+
+read -ra OSP1_WORKER_IDS <<< "${AZ_WORKERS[$OSP1_AZ]}"
+read -ra OSP2_WORKER_IDS <<< "${AZ_WORKERS[$OSP2_AZ]}"
+
+echo ""
+echo "  osp-1 AZ: $OSP1_AZ (${#OSP1_WORKER_IDS[@]} workers)"
+echo "  osp-2 AZ: $OSP2_AZ (${#OSP2_WORKER_IDS[@]} workers)"
 echo ""
 
-# --- Transit subnet CIDRs ---
-OSP1_TRANSIT_CIDR="${VPC_PREFIX}.210.0/24"
-OSP2_TRANSIT_CIDR="${VPC_PREFIX}.212.0/24"
-
-# Static IPs within transit subnets (AWS reserves .0-.3)
-OSP1_EDPM_1_IP="${VPC_PREFIX}.210.10"
-OSP1_EDPM_2_IP="${VPC_PREFIX}.210.11"
-OSP1_HUB_ENI_IP="${VPC_PREFIX}.210.5"
-OSP2_EDPM_1_IP="${VPC_PREFIX}.212.10"
-OSP2_EDPM_2_IP="${VPC_PREFIX}.212.11"
-OSP2_HUB_ENI_IP="${VPC_PREFIX}.212.5"
-
-echo "  OSP-1 transit: $OSP1_TRANSIT_CIDR"
-echo "    EDPM nodes:  $OSP1_EDPM_1_IP, $OSP1_EDPM_2_IP"
-echo "    Hub ENI:     $OSP1_HUB_ENI_IP"
-echo "  OSP-2 transit: $OSP2_TRANSIT_CIDR"
-echo "    EDPM nodes:  $OSP2_EDPM_1_IP, $OSP2_EDPM_2_IP"
-echo "    Hub ENI:     $OSP2_HUB_ENI_IP"
-echo ""
+# Map cluster to AZ and workers
+declare -A CLUSTER_AZ CLUSTER_WORKERS
+CLUSTER_AZ[osp-1]="$OSP1_AZ"
+CLUSTER_AZ[osp-2]="$OSP2_AZ"
+CLUSTER_WORKERS[osp-1]="${AZ_WORKERS[$OSP1_AZ]}"
+CLUSTER_WORKERS[osp-2]="${AZ_WORKERS[$OSP2_AZ]}"
 
 # --- Helper functions ---
 create_subnet() {
@@ -160,10 +180,10 @@ attach_eni() {
     --query 'NetworkInterfaces[0].Attachment.InstanceId' --output text 2>/dev/null || echo "None")
 
   if [[ "$current_attach" == "$instance_id" ]]; then
-    echo "  $eni_id already attached to $instance_id"
+    echo "    $eni_id already attached to $instance_id"
     return
   elif [[ "$current_attach" != "None" && -n "$current_attach" ]]; then
-    echo "  WARNING: $eni_id attached to different instance $current_attach, skipping"
+    echo "    WARNING: $eni_id attached to different instance $current_attach, skipping"
     return
   fi
 
@@ -171,13 +191,72 @@ attach_eni() {
     --instance-id "$instance_id" \
     --network-interface-id "$eni_id" \
     --device-index "$device_index" > /dev/null
-  echo "  Attached $eni_id to $instance_id at device-index $device_index"
+  echo "    Attached $eni_id to $instance_id at device-index $device_index"
 }
 
-# --- Transit subnets ---
-echo "Creating transit subnets..."
-OSP1_SUBNET_ID=$(create_subnet "$OSP1_TRANSIT_CIDR" "$WORKER_1_AZ" "hcp-osp-1-edpm-transit")
-OSP2_SUBNET_ID=$(create_subnet "$OSP2_TRANSIT_CIDR" "$WORKER_2_AZ" "hcp-osp-2-edpm-transit")
+# --- Create all subnets ---
+echo "Creating subnets (4 per OSP cluster, 8 total)..."
+
+declare -A SUBNET_IDS
+for cluster in osp-1 osp-2; do
+  az="${CLUSTER_AZ[$cluster]}"
+  for net in "${NETWORKS[@]}"; do
+    third_octet="${OSP_SUBNETS[${cluster}-${net}]}"
+    cidr="${VPC_PREFIX}.${third_octet}.0/24"
+    name="hcp-${cluster}-${net}"
+    SUBNET_IDS[${cluster}-${net}]=$(create_subnet "$cidr" "$az" "$name")
+  done
+done
+echo ""
+
+# --- NAT Gateway routing (ctlplane subnets only) ---
+echo "Configuring NAT Gateway routing for ctlplane subnets..."
+
+NAT_GW=$(aws ec2 describe-nat-gateways --region "$REGION" \
+  --filter "Name=vpc-id,Values=$VPC_ID" "Name=state,Values=available" \
+  --query 'NatGateways[0].NatGatewayId' --output text 2>/dev/null || echo "None")
+
+if [[ "$NAT_GW" == "None" || -z "$NAT_GW" ]]; then
+  echo "  WARNING: No NAT Gateway found. EDPM nodes will not have internet access."
+else
+  echo "  NAT Gateway: $NAT_GW"
+
+  TRANSIT_RT_NAME="hcp-osp-edpm-transit-rt"
+  TRANSIT_RT_ID=$(aws ec2 describe-route-tables --region "$REGION" \
+    --filters "Name=vpc-id,Values=$VPC_ID" "Name=tag:Name,Values=$TRANSIT_RT_NAME" \
+    --query 'RouteTables[0].RouteTableId' --output text 2>/dev/null || echo "None")
+
+  if [[ "$TRANSIT_RT_ID" == "None" || -z "$TRANSIT_RT_ID" ]]; then
+    TRANSIT_RT_ID=$(aws ec2 create-route-table --region "$REGION" \
+      --vpc-id "$VPC_ID" \
+      --tag-specifications "ResourceType=route-table,Tags=[{Key=Name,Value=$TRANSIT_RT_NAME},{Key=$TAG_KEY,Value=$TAG_VAL}]" \
+      --query 'RouteTable.RouteTableId' --output text)
+    echo "  Created route table: $TRANSIT_RT_ID"
+  else
+    echo "  Route table exists: $TRANSIT_RT_ID"
+  fi
+
+  aws ec2 create-route --region "$REGION" \
+    --route-table-id "$TRANSIT_RT_ID" \
+    --destination-cidr-block "0.0.0.0/0" \
+    --nat-gateway-id "$NAT_GW" > /dev/null 2>&1 || true
+
+  # Only associate ctlplane subnets with NAT route table
+  for cluster in osp-1 osp-2; do
+    sid="${SUBNET_IDS[${cluster}-ctlplane]}"
+    EXISTING_ASSOC=$(aws ec2 describe-route-tables --region "$REGION" \
+      --filters "Name=association.subnet-id,Values=$sid" "Name=route-table-id,Values=$TRANSIT_RT_ID" \
+      --query 'RouteTables[0].RouteTableId' --output text 2>/dev/null || echo "None")
+    if [[ "$EXISTING_ASSOC" == "$TRANSIT_RT_ID" ]]; then
+      echo "  ${cluster} ctlplane subnet already associated"
+    else
+      aws ec2 associate-route-table --region "$REGION" \
+        --route-table-id "$TRANSIT_RT_ID" \
+        --subnet-id "$sid" > /dev/null
+      echo "  Associated ${cluster} ctlplane subnet ($sid)"
+    fi
+  done
+fi
 echo ""
 
 # --- Security group ---
@@ -200,8 +279,6 @@ if [[ "$SG_ID" == "None" || -z "$SG_ID" ]]; then
       "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=0.0.0.0/0,Description=SSH}]" \
       "IpProtocol=icmp,FromPort=-1,ToPort=-1,IpRanges=[{CidrIp=0.0.0.0/0,Description=ICMP}]" \
       "IpProtocol=-1,IpRanges=[{CidrIp=$VPC_CIDR,Description=All VPC traffic}]" \
-      "IpProtocol=-1,IpRanges=[{CidrIp=$OSP1_TRANSIT_CIDR,Description=OSP-1 transit}]" \
-      "IpProtocol=-1,IpRanges=[{CidrIp=$OSP2_TRANSIT_CIDR,Description=OSP-2 transit}]" \
     > /dev/null
 
   echo "  Created: $SG_ID"
@@ -218,8 +295,6 @@ if aws ec2 describe-key-pairs --region "$REGION" --key-names "$KEY_NAME" &>/dev/
     echo "  Private key: $KEY_FILE"
   else
     echo "  WARNING: Private key not found at $KEY_FILE"
-    echo "           Delete the key pair and re-run if needed:"
-    echo "           aws ec2 delete-key-pair --region $REGION --key-name $KEY_NAME"
   fi
 else
   mkdir -p "$HOME/.ssh"
@@ -242,27 +317,11 @@ RHEL_AMI=$(aws ec2 describe-images --region "$REGION" \
   --query 'sort_by(Images, &CreationDate)[-1].ImageId' --output text 2>/dev/null || echo "")
 
 if [[ -z "$RHEL_AMI" || "$RHEL_AMI" == "None" ]]; then
-  echo "Error: could not find RHEL 9.4 AMI (owner 309956199498)" >&2
-  echo "       You may need a Red Hat Cloud Access subscription." >&2
+  echo "Error: could not find RHEL 9.4 AMI" >&2
   exit 1
 fi
 echo "  AMI: $RHEL_AMI"
 echo ""
-
-# --- Find a public subnet for SSH access ---
-PUBLIC_SUBNET_1=$(aws ec2 describe-subnets --region "$REGION" \
-  --filters \
-    "Name=vpc-id,Values=$VPC_ID" \
-    "Name=availability-zone,Values=$WORKER_1_AZ" \
-    "Name=tag:Name,Values=*public*" \
-  --query 'Subnets[0].SubnetId' --output text 2>/dev/null || echo "None")
-
-PUBLIC_SUBNET_2=$(aws ec2 describe-subnets --region "$REGION" \
-  --filters \
-    "Name=vpc-id,Values=$VPC_ID" \
-    "Name=availability-zone,Values=$WORKER_2_AZ" \
-    "Name=tag:Name,Values=*public*" \
-  --query 'Subnets[0].SubnetId' --output text 2>/dev/null || echo "None")
 
 # --- EDPM user-data ---
 EDPM_USERDATA=$(cat <<'USERDATA'
@@ -272,6 +331,8 @@ set -ex
 dnf install -y podman python3 python3-pip openssh-server
 systemctl enable --now sshd
 
+sed -i 's/^manage_repos = 0/manage_repos = 1/' /etc/rhsm/rhsm.conf
+
 sysctl -w net.ipv4.ip_forward=1
 echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.d/99-edpm.conf
 USERDATA
@@ -279,7 +340,7 @@ USERDATA
 
 # --- Launch EDPM instances ---
 launch_edpm() {
-  local name="$1" subnet_id="$2" private_ip="$3" public_subnet="$4" cluster_tag="$5"
+  local name="$1" subnet_id="$2" private_ip="$3" cluster_tag="$4"
 
   existing=$(aws ec2 describe-instances --region "$REGION" \
     --filters "Name=tag:Name,Values=$name" \
@@ -292,7 +353,6 @@ launch_edpm() {
     return
   fi
 
-  # Launch on transit subnet with static IP
   local instance_id
   instance_id=$(aws ec2 run-instances --region "$REGION" \
     --image-id "$RHEL_AMI" \
@@ -310,20 +370,28 @@ launch_edpm() {
   echo "$instance_id"
 }
 
-echo "Launching EDPM compute nodes..."
-OSP1_EDPM_1_ID=$(launch_edpm "hcp-osp-1-edpm-1" "$OSP1_SUBNET_ID" "$OSP1_EDPM_1_IP" "$PUBLIC_SUBNET_1" "hcp-osp-1")
-OSP1_EDPM_2_ID=$(launch_edpm "hcp-osp-1-edpm-2" "$OSP1_SUBNET_ID" "$OSP1_EDPM_2_IP" "$PUBLIC_SUBNET_1" "hcp-osp-1")
-OSP2_EDPM_1_ID=$(launch_edpm "hcp-osp-2-edpm-1" "$OSP2_SUBNET_ID" "$OSP2_EDPM_1_IP" "$PUBLIC_SUBNET_2" "hcp-osp-2")
-OSP2_EDPM_2_ID=$(launch_edpm "hcp-osp-2-edpm-2" "$OSP2_SUBNET_ID" "$OSP2_EDPM_2_IP" "$PUBLIC_SUBNET_2" "hcp-osp-2")
+echo "Launching EDPM compute nodes (on ctlplane subnets)..."
+declare -A EDPM_IDS
+for cluster in osp-1 osp-2; do
+  third="${OSP_SUBNETS[${cluster}-ctlplane]}"
+  ctlplane_subnet="${SUBNET_IDS[${cluster}-ctlplane]}"
+  for node_idx in 0 1; do
+    ip="${VPC_PREFIX}.${third}.$((10 + node_idx))"
+    name="hcp-${cluster}-edpm-$((node_idx + 1))"
+    EDPM_IDS[${cluster}-${node_idx}]=$(launch_edpm "$name" "$ctlplane_subnet" "$ip" "hcp-${cluster}")
+  done
+done
 echo ""
 
-echo "Waiting for all instances to be running..."
-ALL_IDS=("$OSP1_EDPM_1_ID" "$OSP1_EDPM_2_ID" "$OSP2_EDPM_1_ID" "$OSP2_EDPM_2_ID")
-aws ec2 wait instance-running --region "$REGION" --instance-ids "${ALL_IDS[@]}"
+echo "Waiting for all EDPM instances to be running..."
+ALL_EDPM_IDS=()
+for key in "${!EDPM_IDS[@]}"; do
+  ALL_EDPM_IDS+=("${EDPM_IDS[$key]}")
+done
+aws ec2 wait instance-running --region "$REGION" --instance-ids "${ALL_EDPM_IDS[@]}"
 
-# Disable source/dest check on each instance's primary ENI
 echo "Disabling source/dest check on EDPM instances..."
-for iid in "${ALL_IDS[@]}"; do
+for iid in "${ALL_EDPM_IDS[@]}"; do
   primary_eni=$(aws ec2 describe-instances --region "$REGION" \
     --instance-ids "$iid" \
     --query 'Reservations[0].Instances[0].NetworkInterfaces[0].NetworkInterfaceId' --output text)
@@ -334,69 +402,155 @@ done
 echo "  Done."
 echo ""
 
-# --- Hub worker ENIs (for transit subnet L2 adjacency) ---
-echo "Creating hub worker ENIs for transit subnet connectivity..."
-OSP1_HUB_ENI=$(create_eni "$OSP1_SUBNET_ID" "$OSP1_HUB_ENI_IP" "HCP-OSP-1 hub worker transit" "hcp-osp-1-hub-transit" "$SG_ID")
-OSP2_HUB_ENI=$(create_eni "$OSP2_SUBNET_ID" "$OSP2_HUB_ENI_IP" "HCP-OSP-2 hub worker transit" "hcp-osp-2-hub-transit" "$SG_ID")
+# --- EDPM additional ENIs (internalapi, storage, tenant) ---
+echo "Creating additional ENIs on EDPM nodes..."
+EDPM_EXTRA_NETS=("internalapi" "storage" "tenant")
+for cluster in osp-1 osp-2; do
+  for node_idx in 0 1; do
+    instance_id="${EDPM_IDS[${cluster}-${node_idx}]}"
+    node_name="hcp-${cluster}-edpm-$((node_idx + 1))"
+    device_idx=1
+    for net in "${EDPM_EXTRA_NETS[@]}"; do
+      third="${OSP_SUBNETS[${cluster}-${net}]}"
+      subnet_id="${SUBNET_IDS[${cluster}-${net}]}"
+      ip="${VPC_PREFIX}.${third}.$((10 + node_idx))"
+      eni_name="${node_name}-${net}"
+      eni_id=$(create_eni "$subnet_id" "$ip" "$eni_name ENI" "$eni_name" "$SG_ID")
+      attach_eni "$instance_id" "$eni_id" "$device_idx"
+      device_idx=$((device_idx + 1))
+    done
+  done
+done
 echo ""
 
-echo "Attaching hub worker ENIs..."
+# --- Hub worker ENIs (4 per worker in target AZ) ---
+echo "Creating hub worker ENIs (4 bridges per worker)..."
+for cluster in osp-1 osp-2; do
+  read -ra worker_ids <<< "${CLUSTER_WORKERS[$cluster]}"
+  worker_num=0
+  for worker_id in "${worker_ids[@]}"; do
+    echo "  Worker $worker_id (${cluster}):"
+    device_idx=1
+    for i in "${!NETWORKS[@]}"; do
+      net="${NETWORKS[$i]}"
+      third="${OSP_SUBNETS[${cluster}-${net}]}"
+      subnet_id="${SUBNET_IDS[${cluster}-${net}]}"
+      ip="${VPC_PREFIX}.${third}.$((5 + worker_num))"
+      eni_name="hcp-${cluster}-hub-${net}-w${worker_num}"
+      eni_id=$(create_eni "$subnet_id" "$ip" "Hub worker ${net}" "$eni_name" "$SG_ID")
+      attach_eni "$worker_id" "$eni_id" "$device_idx"
+      device_idx=$((device_idx + 1))
+    done
+    worker_num=$((worker_num + 1))
+  done
+done
+echo ""
 
-# Find next available device index for each worker
-get_next_device_index() {
-  local instance_id="$1"
-  aws ec2 describe-instances --region "$REGION" \
-    --instance-ids "$instance_id" \
-    --query 'Reservations[0].Instances[0].NetworkInterfaces[].Attachment.DeviceIndex' \
-    --output text | tr '\t' '\n' | sort -n | tail -1 | awk '{print $1 + 1}'
-}
+# --- Apply NMState NNCPs on hub workers ---
+echo "Applying NMState NNCPs to create bridges on hub workers..."
+echo "  (Waiting 30s for ENIs to settle...)"
+sleep 30
 
-W1_NEXT_IDX=$(get_next_device_index "$WORKER_1_ID")
-W2_NEXT_IDX=$(get_next_device_index "$WORKER_2_ID")
+# Expected interface names: device index N → ens(N+5) on RHCOS/AWS ENA
+IFACE_MAP=(ens6 ens7 ens8 ens9)
 
-attach_eni "$WORKER_1_ID" "$OSP1_HUB_ENI" "$W1_NEXT_IDX"
-attach_eni "$WORKER_2_ID" "$OSP2_HUB_ENI" "$W2_NEXT_IDX"
+for cluster in osp-1 osp-2; do
+  read -ra worker_ids <<< "${CLUSTER_WORKERS[$cluster]}"
+  for worker_id in "${worker_ids[@]}"; do
+    # Get the node name from the instance ID
+    node_name=$(oc get nodes -o json | jq -r --arg iid "$worker_id" \
+      '.items[] | select(.spec.providerID | contains($iid)) | .metadata.name')
+
+    if [[ -z "$node_name" ]]; then
+      echo "  WARNING: Could not find node name for instance $worker_id, skipping NNCP"
+      continue
+    fi
+
+    echo "  Applying NNCPs for node $node_name ($worker_id)..."
+
+    for i in "${!NETWORKS[@]}"; do
+      bridge="${BRIDGE_NAMES[$i]}"
+      iface="${IFACE_MAP[$i]}"
+
+      oc apply -f - <<EOF
+apiVersion: nmstate.io/v1
+kind: NodeNetworkConfigurationPolicy
+metadata:
+  name: ${bridge}-${node_name}
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: ${node_name}
+  desiredState:
+    interfaces:
+      - name: ${bridge}
+        type: linux-bridge
+        state: up
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+        bridge:
+          options:
+            stp:
+              enabled: false
+          port:
+            - name: ${iface}
+EOF
+      echo "    Applied ${bridge} (over ${iface})"
+    done
+  done
+done
+echo ""
+
+# --- Write AZ config for NodePool patching ---
+echo "Writing AZ configuration..."
+cat > "${SCRIPT_DIR}/.az-config" <<EOF
+OSP1_AZ=${OSP1_AZ}
+OSP2_AZ=${OSP2_AZ}
+EOF
+echo "  Saved to ${SCRIPT_DIR}/.az-config"
+echo "  Update NodePool nodeSelector topology.kubernetes.io/zone with these values."
 echo ""
 
 # --- Summary ---
 echo "=============================================="
-echo "  HCP-OSP Demo: EDPM Infrastructure Summary"
+echo "  HCP-OSP Demo: Infrastructure Summary"
 echo "=============================================="
 echo ""
-echo "  VPC:                $VPC_ID ($VPC_CIDR)"
-echo "  Security group:     $SG_ID ($SG_NAME)"
-echo "  SSH key:            $KEY_FILE"
+echo "  VPC:              $VPC_ID ($VPC_CIDR)"
+echo "  Security group:   $SG_ID ($SG_NAME)"
+echo "  SSH key:          $KEY_FILE"
 echo ""
-echo "  OSP Instance 1 (hcp-osp-1):"
-echo "    Transit subnet:   $OSP1_SUBNET_ID ($OSP1_TRANSIT_CIDR)"
-echo "    Hub worker ENI:   $OSP1_HUB_ENI ($OSP1_HUB_ENI_IP)"
-echo "    EDPM node 1:      $OSP1_EDPM_1_ID ($OSP1_EDPM_1_IP)"
-echo "    EDPM node 2:      $OSP1_EDPM_2_ID ($OSP1_EDPM_2_IP)"
-echo ""
-echo "  OSP Instance 2 (hcp-osp-2):"
-echo "    Transit subnet:   $OSP2_SUBNET_ID ($OSP2_TRANSIT_CIDR)"
-echo "    Hub worker ENI:   $OSP2_HUB_ENI ($OSP2_HUB_ENI_IP)"
-echo "    EDPM node 1:      $OSP2_EDPM_1_ID ($OSP2_EDPM_1_IP)"
-echo "    EDPM node 2:      $OSP2_EDPM_2_ID ($OSP2_EDPM_2_IP)"
-echo ""
-echo "=============================================="
-echo "  SSH ACCESS"
-echo "=============================================="
-echo ""
-echo "  ssh -i $KEY_FILE ec2-user@$OSP1_EDPM_1_IP"
-echo "  ssh -i $KEY_FILE ec2-user@$OSP1_EDPM_2_IP"
-echo "  ssh -i $KEY_FILE ec2-user@$OSP2_EDPM_1_IP"
-echo "  ssh -i $KEY_FILE ec2-user@$OSP2_EDPM_2_IP"
-echo ""
-echo "  NOTE: SSH from a bastion or jump host within the VPC,"
-echo "        or add a public IP / Elastic IP for direct access."
-echo ""
+for cluster in osp-1 osp-2; do
+  az="${CLUSTER_AZ[$cluster]}"
+  echo "  ${cluster} (AZ: ${az}):"
+  for net in "${NETWORKS[@]}"; do
+    third="${OSP_SUBNETS[${cluster}-${net}]}"
+    sid="${SUBNET_IDS[${cluster}-${net}]}"
+    echo "    ${net}: ${VPC_PREFIX}.${third}.0/24 ($sid)"
+  done
+  for node_idx in 0 1; do
+    iid="${EDPM_IDS[${cluster}-${node_idx}]}"
+    third="${OSP_SUBNETS[${cluster}-ctlplane]}"
+    ip="${VPC_PREFIX}.${third}.$((10 + node_idx))"
+    echo "    EDPM node $((node_idx+1)): $iid ($ip)"
+  done
+  echo ""
+done
+
 echo "=============================================="
 echo "  NEXT STEPS"
 echo "=============================================="
 echo ""
-echo "  1. Verify SSH access to all EDPM nodes"
-echo "  2. Ensure HCP clusters are fully ready:"
-echo "       oc get hostedcluster -n clusters"
-echo "  3. Deploy OSP into the HCP clusters:"
+echo "  1. Verify NNCPs are applied:"
+echo "       oc get nncp"
+echo ""
+echo "  2. Verify bridges on hub workers:"
+echo "       oc debug node/<worker> -- chroot /host ip link show br-ctlplane"
+echo ""
+echo "  3. Update NodePool nodeSelector with AZ values:"
+echo "       osp-1: $OSP1_AZ"
+echo "       osp-2: $OSP2_AZ"
+echo ""
+echo "  4. Deploy HCP clusters and then OSP:"
 echo "       ./deploy-osp.sh"

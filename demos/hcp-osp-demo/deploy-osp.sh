@@ -22,6 +22,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OSP_MANIFESTS="${SCRIPT_DIR}/osp-manifests"
 CLUSTERS=("hcp-osp-1" "hcp-osp-2")
 SSH_KEY_FILE="${SSH_KEY_FILE:-$HOME/.ssh/hcp-osp-edpm-key.pem}"
+RHSM_ACTIVATION_KEY="${RHSM_ACTIVATION_KEY:-69a2538f-49d7-4f40-8377-bc794a4b16ab}"
+RHSM_ORG_ID="${RHSM_ORG_ID:-11009103}"
 KUBECONFIG_DIR="/tmp/hcp-osp-kubeconfigs"
 
 mkdir -p "$KUBECONFIG_DIR"
@@ -94,8 +96,9 @@ for CLUSTER in "${CLUSTERS[@]}"; do
   echo "=========================================="
   echo ""
 
-  # Stage 1: Install operators (MetalLB + openstack-operator)
+  # Stage 1: Install operators (cert-manager + MetalLB + openstack-operator)
   echo "Stage 1: Installing operators..."
+  oc --kubeconfig="$GUEST_KC" apply -k "${OSP_MANIFESTS}/base/cert-manager/"
   oc --kubeconfig="$GUEST_KC" apply -k "${OSP_MANIFESTS}/base/metallb/"
   oc --kubeconfig="$GUEST_KC" apply -k "${OSP_MANIFESTS}/base/openstack-operator/"
   oc --kubeconfig="$GUEST_KC" apply -f "${OSP_MANIFESTS}/base/openstack-namespace.yaml"
@@ -103,6 +106,7 @@ for CLUSTER in "${CLUSTERS[@]}"; do
 
   # Stage 2: Wait for operator CRDs
   echo "Stage 2: Waiting for operator CRDs..."
+  wait_for_csv "$GUEST_KC" "cert-manager-operator" "cert-manager-operator" 600
   wait_for_csv "$GUEST_KC" "metallb-system" "metallb-operator" 600
   wait_for_crd "$GUEST_KC" "metallbs.metallb.io" 300
   echo "  Applying MetalLB CR..."
@@ -129,11 +133,14 @@ OSCR
   # Stage 3: Create OSP secrets
   echo "Stage 3: Creating OSP secrets..."
 
-  # Generate a random password for the osp-secret
+  # Generate random passwords/keys for the osp-secret
   OSP_PASSWORD=$(openssl rand -hex 16)
+  BARBICAN_KEK=$(openssl rand -base64 32)
+  DB_ROOT_PASSWORD=$(openssl rand -hex 16)
   oc --kubeconfig="$GUEST_KC" -n openstack create secret generic osp-secret \
     --from-literal=AdminPassword="$OSP_PASSWORD" \
     --from-literal=DatabasePassword="$OSP_PASSWORD" \
+    --from-literal=DbRootPassword="$DB_ROOT_PASSWORD" \
     --from-literal=CinderPassword="$OSP_PASSWORD" \
     --from-literal=GlancePassword="$OSP_PASSWORD" \
     --from-literal=NeutronPassword="$OSP_PASSWORD" \
@@ -142,12 +149,19 @@ OSCR
     --from-literal=HeatPassword="$OSP_PASSWORD" \
     --from-literal=HeatAuthEncryptionKey="$OSP_PASSWORD" \
     --from-literal=BarbicanPassword="$OSP_PASSWORD" \
+    --from-literal=BarbicanSimpleCryptoKEK="$BARBICAN_KEK" \
     --from-literal=MetadataSecret="$OSP_PASSWORD" \
     --dry-run=client -o yaml | oc --kubeconfig="$GUEST_KC" apply -f -
 
   # Create SSH key secret for EDPM ansible
   oc --kubeconfig="$GUEST_KC" -n openstack create secret generic dataplane-ansible-ssh-private-key \
     --from-file=ssh-privatekey="$SSH_KEY_FILE" \
+    --dry-run=client -o yaml | oc --kubeconfig="$GUEST_KC" apply -f -
+
+  # Create subscription-manager secret for EDPM RHSM registration
+  oc --kubeconfig="$GUEST_KC" -n openstack create secret generic subscription-manager \
+    --from-literal=rhsm_activation_key="${RHSM_ACTIVATION_KEY}" \
+    --from-literal=rhsm_org_id="${RHSM_ORG_ID}" \
     --dry-run=client -o yaml | oc --kubeconfig="$GUEST_KC" apply -f -
   echo ""
 
@@ -158,13 +172,84 @@ OSCR
   oc --kubeconfig="$GUEST_KC" apply -k "$OVERLAY"
   echo ""
 
-  # Stage 5: Wait for control plane
-  echo "Stage 5: OpenStackControlPlane deploying..."
+  # Stage 5: Wait for control plane to be ready
+  echo "Stage 5: Waiting for OpenStackControlPlane..."
   echo "  This may take 10-20 minutes."
   echo "  Monitor with: oc --kubeconfig=$GUEST_KC -n openstack get openstackcontrolplane"
+
+  local deadline=$(( $(date +%s) + 1200 ))
+  while (( $(date +%s) < deadline )); do
+    cp_ready=$(oc --kubeconfig="$GUEST_KC" -n openstack get openstackcontrolplane controlplane \
+      -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || echo "False")
+    if [[ "$cp_ready" == "True" ]]; then
+      echo "  Control plane is ready!"
+      break
+    fi
+    echo "  Not ready yet, waiting..."
+    sleep 30
+  done
   echo ""
 
-  echo "--- $CLUSTER deployment initiated ---"
+  # Stage 6: Create ovncontroller-config ConfigMap
+  # The operator skips this when nicMappings is empty (which is required for KubeVirt VMs)
+  echo "Stage 6: Creating ovncontroller-config ConfigMap..."
+
+  # Get the OVN SB DB connection address
+  # With networkAttachment: ctlplane, the SB DB should have a LoadBalancer VIP
+  local sb_svc sb_ip
+  sb_svc=$(oc --kubeconfig="$GUEST_KC" -n openstack get svc -l service=ovsdbserver-sb \
+    -o name 2>/dev/null | head -1 || true)
+
+  if [[ -n "$sb_svc" ]]; then
+    sb_ip=$(oc --kubeconfig="$GUEST_KC" -n openstack get "$sb_svc" \
+      -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
+  fi
+
+  if [[ -z "$sb_ip" ]]; then
+    # Fallback: try to find the SB DB pod IP on ctlplane network
+    sb_ip=$(oc --kubeconfig="$GUEST_KC" -n openstack get pods -l service=ovsdbserver-sb \
+      -o jsonpath='{.items[0].metadata.annotations.k8s\.v1\.cni\.cncf\.io/network-status}' 2>/dev/null \
+      | jq -r '.[] | select(.name | contains("ctlplane")) | .ips[0]' 2>/dev/null || true)
+  fi
+
+  if [[ -z "$sb_ip" ]]; then
+    echo "  WARNING: Could not determine OVN SB DB IP. You may need to create ovncontroller-config manually."
+    echo "  Check: oc --kubeconfig=$GUEST_KC -n openstack get svc -l service=ovsdbserver-sb"
+  else
+    echo "  OVN SB DB IP: $sb_ip"
+
+    # Get the OVN container image from the openstack-operator CSV
+    local ovn_image
+    ovn_image=$(oc --kubeconfig="$GUEST_KC" -n openstack-operators get csv -o json 2>/dev/null \
+      | jq -r '.items[].spec.relatedImages[]? | select(.name | contains("ovn-controller")) | .image' 2>/dev/null \
+      | head -1 || true)
+
+    if [[ -z "$ovn_image" ]]; then
+      ovn_image="registry.redhat.io/rhosp-rhel9/openstack-ovn-controller:18.0"
+    fi
+
+    oc --kubeconfig="$GUEST_KC" -n openstack apply -f - <<CMEOF
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ovncontroller-config
+  namespace: openstack
+data:
+  ovsdb-config: ""
+  ovn-encap-type: geneve
+  ovn-bridge: br-int
+  ovn-bridge-mappings: "datacentre:br-tenant"
+  ovn-cms-options: ""
+  enable-chassis-as-gw: "false"
+  ovnControllerImage: "${ovn_image}"
+  ovnControllerOvsImage: "${ovn_image}"
+  OVNSbConnection: "tcp:${sb_ip}:6642"
+CMEOF
+    echo "  Created ovncontroller-config ConfigMap"
+  fi
+  echo ""
+
+  echo "--- $CLUSTER deployment complete ---"
   echo ""
 done
 

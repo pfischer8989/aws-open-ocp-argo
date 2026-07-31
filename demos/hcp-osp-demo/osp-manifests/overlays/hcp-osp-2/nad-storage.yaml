@@ -9,12 +9,11 @@ spec:
       "cniVersion": "0.3.1",
       "name": "storage",
       "type": "bridge",
-      "bridge": "ospbr",
-      "vlan": 21,
+      "bridge": "br-storage",
       "ipam": {
         "type": "whereabouts",
-        "range": "172.20.0.0/24",
-        "range_start": "172.20.0.30",
-        "range_end": "172.20.0.70"
+        "range": "10.0.222.0/24",
+        "range_start": "10.0.222.30",
+        "range_end": "10.0.222.70"
       }
     }

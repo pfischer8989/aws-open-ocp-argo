@@ -72,12 +72,15 @@ spec:
           replicas: 1
           dbType: NB
           storageRequest: 10Gi
+          networkAttachment: ctlplane
         ovndbcluster-sb:
           replicas: 1
           dbType: SB
           storageRequest: 10Gi
+          networkAttachment: ctlplane
       ovnNorthd:
         replicas: 1
+        networkAttachment: ctlplane
       ovnController:
         networkAttachment: tenant
 
@@ -131,6 +134,7 @@ spec:
       secret: osp-secret
 
   horizon:
+    enabled: true
     template:
       replicas: 1
       secret: osp-secret

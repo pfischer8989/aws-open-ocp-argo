@@ -1,10 +1,9 @@
-# HCP Demo — Hosted Control Planes with KubeVirt Workers and UDN
+# HCP Demo — Hosted Control Planes with KubeVirt Workers
 
 Deploys an OpenShift **Hosted Control Plane (HCP)** on the hub cluster using
-ACM/MCE, with **KubeVirt virtual machines** as worker nodes and a
-**User-Defined Network** providing Layer 2 isolation for the hosted cluster's
-data plane. The control plane runs as pods on the hub; workers are OCP-Virt VMs
-that join the hosted cluster as regular Nodes.
+ACM/MCE, with **KubeVirt virtual machines** as worker nodes. The control plane
+runs as pods on the hub; workers are OCP-Virt VMs that join the hosted cluster
+as regular Nodes.
 
 ## Architecture
 
@@ -15,8 +14,7 @@ Hub cluster (management)
 │
 ├── clusters                 HostedCluster + NodePool CRs
 │
-└── clusters-hcp-demo        (auto-adopted, pre-created with UDN label)
-    ├── UDN: hcp-worker-udn  Layer 2 primary network (10.200.0.0/16)
+└── clusters-hcp-demo
     ├── Control plane pods    etcd, kube-apiserver, openshift-apiserver, ...
     ├── VM: hcp-demo-0        KubeVirt worker node (4 vCPU, 8Gi, 64Gi disk)
     └── VM: hcp-demo-1        KubeVirt worker node (4 vCPU, 8Gi, 64Gi disk)
@@ -26,10 +24,6 @@ Guest cluster (hcp-demo)
 └── Node: hcp-demo-1          Ready
 ```
 
-All VMs and control plane pods in `clusters-hcp-demo` use the UDN as their
-primary network interface. The default OVN cluster network remains available as
-a secondary interface for hub infrastructure connectivity (DNS, API, etc.).
-
 ## Sync-Wave Ordering
 
 | Wave | Resource | File |
@@ -38,7 +32,7 @@ a secondary interface for hub infrastructure connectivity (DNS, API, etc.).
 | -3 | MultiClusterHub patch (cnv-mtv-integrations) | `multiclusterhub-patch.yaml` |
 | -3 | hypershift-addon ManagedClusterAddOn | `hcp/hypershift-addon.yaml` |
 | -1 | HyperConverged CR | `hyperconverged.yaml` |
-| 0 | Namespaces (`clusters`, `clusters-hcp-demo`), Secrets, UDN | `hcp/namespace.yaml`, `hcp/udn.yaml` |
+| 0 | Namespaces (`clusters`, `clusters-hcp-demo`), Secrets | `hcp/namespace.yaml` |
 | 1 | HostedCluster | `hcp/hostedcluster.yaml` |
 | 2 | NodePool (2 KubeVirt VMs) | `hcp/nodepool.yaml` |
 
@@ -182,13 +176,6 @@ oc get vm -n clusters-hcp-demo
 # Should show 2 VMs in "Running" status
 ```
 
-### UDN
-
-```bash
-oc get userdefinednetwork hcp-worker-udn -n clusters-hcp-demo
-# Should exist and be Ready
-```
-
 ### Guest cluster access
 
 ```bash
@@ -253,40 +240,10 @@ If VMs are not scheduling, check for resource constraints:
 oc describe vm -n clusters-hcp-demo
 ```
 
-### UDN issues
-
-If the UDN is not ready or VMs are not getting UDN interfaces:
-
-```bash
-oc get userdefinednetwork -n clusters-hcp-demo -o yaml
-oc get net-attach-def -n clusters-hcp-demo
-```
-
-Ensure the `clusters-hcp-demo` namespace has the
-`k8s.ovn.org/primary-user-defined-network` label:
-
-```bash
-oc get namespace clusters-hcp-demo -o jsonpath='{.metadata.labels}'
-```
-
-### UDN breaking control plane pods
-
-If control plane pods in `clusters-hcp-demo` cannot reach hub services (DNS,
-kube-apiserver), the primary UDN may be interfering with infrastructure
-connectivity. As a fallback, remove the primary UDN and label:
-
-```bash
-oc delete userdefinednetwork hcp-worker-udn -n clusters-hcp-demo
-oc label namespace clusters-hcp-demo k8s.ovn.org/primary-user-defined-network-
-```
-
-Then restart the control plane pods. The hosted cluster will function on the
-default pod network without UDN isolation.
-
 ### Argo sync errors for CRDs
 
 `SkipDryRunOnMissingResource=true` handles CRDs that do not exist yet (e.g.,
-HostedCluster, UserDefinedNetwork). Argo will retry on subsequent sync cycles
+HostedCluster). Argo will retry on subsequent sync cycles
 once the operator installs the CRDs. Allow 5–10 minutes for the first full sync.
 
 ## Tear Down
@@ -295,7 +252,7 @@ once the operator installs the CRDs. Allow 5–10 minutes for the first full syn
 oc delete -f application.yaml
 ```
 
-Argo prunes all managed resources. The KubeVirt VMs, HostedCluster, UDN, and
+Argo prunes all managed resources. The KubeVirt VMs, HostedCluster, and
 operators are removed. The `clusters` and `clusters-hcp-demo` namespaces are
 cleaned up.
 
