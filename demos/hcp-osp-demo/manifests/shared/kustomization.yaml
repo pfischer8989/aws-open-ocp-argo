@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - hypershift-addon.yaml
+  - osp-bridges-machineconfig.yaml

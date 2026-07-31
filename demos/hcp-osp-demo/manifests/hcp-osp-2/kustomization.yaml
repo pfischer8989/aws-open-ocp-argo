@@ -10,4 +10,3 @@ resources:
   - nad-br-intapi.yaml
   - nad-br-storage.yaml
   - nad-br-tenant.yaml
-  - osp-bridges-machineconfig.yaml
