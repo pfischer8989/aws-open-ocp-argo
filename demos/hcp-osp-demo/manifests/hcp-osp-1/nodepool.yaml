@@ -30,7 +30,7 @@ spec:
         - name: br-storage
         - name: br-tenant
       nodeSelector:
-        topology.kubernetes.io/zone: REPLACE_AZ
+        topology.kubernetes.io/zone: us-east-2c
     type: KubeVirt
   release:
     image: quay.io/openshift-release-dev/ocp-release:4.18.34-x86_64
