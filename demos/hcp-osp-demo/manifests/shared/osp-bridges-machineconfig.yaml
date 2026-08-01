@@ -14,118 +14,46 @@ data:
     spec:
       config:
         ignition:
-          version: 3.2.0
+          version: 3.4.0
         storage:
           files:
             - path: /etc/NetworkManager/system-connections/br-ctlplane.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-ctlplane
-                  type=bridge
-                  interface-name=br-ctlplane
-                  autoconnect=true
-                  [bridge]
-                  stp=false
-                  [ipv4]
-                  method=disabled
-                  [ipv6]
-                  method=disabled
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-ctlplane%0Atype%3Dbridge%0Ainterface-name%3Dbr-ctlplane%0Aautoconnect%3Dtrue%0A%5Bbridge%5D%0Astp%3Dfalse%0A%5Bipv4%5D%0Amethod%3Ddisabled%0A%5Bipv6%5D%0Amethod%3Ddisabled%0A
             - path: /etc/NetworkManager/system-connections/br-ctlplane-port.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-ctlplane-port
-                  type=ethernet
-                  interface-name=enp2s0
-                  master=br-ctlplane
-                  slave-type=bridge
-                  autoconnect=true
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-ctlplane-port%0Atype%3Dethernet%0Ainterface-name%3Denp2s0%0Amaster%3Dbr-ctlplane%0Aslave-type%3Dbridge%0Aautoconnect%3Dtrue%0A
             - path: /etc/NetworkManager/system-connections/br-intapi.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-intapi
-                  type=bridge
-                  interface-name=br-intapi
-                  autoconnect=true
-                  [bridge]
-                  stp=false
-                  [ipv4]
-                  method=disabled
-                  [ipv6]
-                  method=disabled
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-intapi%0Atype%3Dbridge%0Ainterface-name%3Dbr-intapi%0Aautoconnect%3Dtrue%0A%5Bbridge%5D%0Astp%3Dfalse%0A%5Bipv4%5D%0Amethod%3Ddisabled%0A%5Bipv6%5D%0Amethod%3Ddisabled%0A
             - path: /etc/NetworkManager/system-connections/br-intapi-port.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-intapi-port
-                  type=ethernet
-                  interface-name=enp3s0
-                  master=br-intapi
-                  slave-type=bridge
-                  autoconnect=true
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-intapi-port%0Atype%3Dethernet%0Ainterface-name%3Denp3s0%0Amaster%3Dbr-intapi%0Aslave-type%3Dbridge%0Aautoconnect%3Dtrue%0A
             - path: /etc/NetworkManager/system-connections/br-storage.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-storage
-                  type=bridge
-                  interface-name=br-storage
-                  autoconnect=true
-                  [bridge]
-                  stp=false
-                  [ipv4]
-                  method=disabled
-                  [ipv6]
-                  method=disabled
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-storage%0Atype%3Dbridge%0Ainterface-name%3Dbr-storage%0Aautoconnect%3Dtrue%0A%5Bbridge%5D%0Astp%3Dfalse%0A%5Bipv4%5D%0Amethod%3Ddisabled%0A%5Bipv6%5D%0Amethod%3Ddisabled%0A
             - path: /etc/NetworkManager/system-connections/br-storage-port.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-storage-port
-                  type=ethernet
-                  interface-name=enp4s0
-                  master=br-storage
-                  slave-type=bridge
-                  autoconnect=true
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-storage-port%0Atype%3Dethernet%0Ainterface-name%3Denp4s0%0Amaster%3Dbr-storage%0Aslave-type%3Dbridge%0Aautoconnect%3Dtrue%0A
             - path: /etc/NetworkManager/system-connections/br-tenant.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-tenant
-                  type=bridge
-                  interface-name=br-tenant
-                  autoconnect=true
-                  [bridge]
-                  stp=false
-                  [ipv4]
-                  method=disabled
-                  [ipv6]
-                  method=disabled
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-tenant%0Atype%3Dbridge%0Ainterface-name%3Dbr-tenant%0Aautoconnect%3Dtrue%0A%5Bbridge%5D%0Astp%3Dfalse%0A%5Bipv4%5D%0Amethod%3Ddisabled%0A%5Bipv6%5D%0Amethod%3Ddisabled%0A
             - path: /etc/NetworkManager/system-connections/br-tenant-port.nmconnection
               mode: 0600
               overwrite: true
               contents:
-                inline: |
-                  [connection]
-                  id=br-tenant-port
-                  type=ethernet
-                  interface-name=enp5s0
-                  master=br-tenant
-                  slave-type=bridge
-                  autoconnect=true
+                source: data:,%5Bconnection%5D%0Aid%3Dbr-tenant-port%0Atype%3Dethernet%0Ainterface-name%3Denp5s0%0Amaster%3Dbr-tenant%0Aslave-type%3Dbridge%0Aautoconnect%3Dtrue%0A
