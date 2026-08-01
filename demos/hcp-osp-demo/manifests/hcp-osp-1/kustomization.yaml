@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - namespace.yaml
+  - udn.yaml
   - networkpolicy-router.yaml
   - hostedcluster.yaml
   - nodepool.yaml
