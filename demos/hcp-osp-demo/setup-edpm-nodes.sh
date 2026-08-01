@@ -451,8 +451,8 @@ echo "Applying NMState NNCPs to create OVS bridges with localnet mappings..."
 echo "  (Waiting 30s for ENIs to settle...)"
 sleep 30
 
-# Expected interface names: device index N → ens(N+5) on RHCOS/AWS ENA
-IFACE_MAP=(ens6 ens7 ens8 ens9)
+# Expected interface names: device index N → enp(39+N)s0 on RHCOS/AWS ENA
+IFACE_MAP=(enp40s0 enp41s0 enp42s0 enp43s0)
 
 # Localnet names per cluster (must match NAD config name field)
 declare -A LOCALNET_NAMES
@@ -469,7 +469,7 @@ LOCALNET_NAMES[osp-2-tenant]="osp2-tenant"
 echo "  Cleaning up old linux-bridge NNCPs..."
 oc get nncp --no-headers -o name 2>/dev/null | grep -E '^nodenetworkconfigurationpolicy.nmstate.io/br-' | while read -r old_nncp; do
   oc delete "$old_nncp" 2>/dev/null || true
-done
+done || true
 
 for cluster in osp-1 osp-2; do
   read -ra worker_ids <<< "${CLUSTER_WORKERS[$cluster]}"
@@ -482,19 +482,7 @@ for cluster in osp-1 osp-2; do
       continue
     fi
 
-    echo "  Applying NNCP for node $node_name ($worker_id)..."
-
-    # Build bridge-mappings YAML
-    BRIDGE_MAPPINGS=""
-    for i in "${!NETWORKS[@]}"; do
-      net="${NETWORKS[$i]}"
-      bridge="${BRIDGE_NAMES[$i]}"
-      localnet="${LOCALNET_NAMES[${cluster}-${net}]}"
-      BRIDGE_MAPPINGS+="
-        - localnet: ${localnet}
-          bridge: ${bridge}
-          state: present"
-    done
+    echo "  Applying OVS bridge NNCP for node $node_name ($worker_id)..."
 
     # Build OVS bridge interfaces YAML
     OVS_INTERFACES=""
@@ -514,16 +502,79 @@ for cluster in osp-1 osp-2; do
 apiVersion: nmstate.io/v1
 kind: NodeNetworkConfigurationPolicy
 metadata:
-  name: osp-localnet-${node_name}
+  name: osp-bridges-${node_name}
 spec:
   nodeSelector:
     kubernetes.io/hostname: ${node_name}
   desiredState:
     interfaces:${OVS_INTERFACES}
+EOF
+    echo "    Applied OVS bridges"
+  done
+done
+
+echo ""
+echo "Waiting for OVS bridge NNCPs to become available..."
+NNCP_READY=false
+for attempt in $(seq 1 30); do
+  DEGRADED=$(oc get nncp --no-headers 2>/dev/null | grep -c "Degraded" || true)
+  PROGRESSING=$(oc get nncp --no-headers 2>/dev/null | grep -c "Progressing" || true)
+  if [[ "$DEGRADED" -gt 0 ]]; then
+    echo "  ERROR: Some NNCPs are Degraded. Check: oc get nncp"
+    break
+  fi
+  if [[ "$PROGRESSING" -eq 0 ]]; then
+    NNCP_READY=true
+    echo "  All OVS bridge NNCPs are available."
+    break
+  fi
+  echo "  Waiting... ($attempt/30)"
+  sleep 10
+done
+
+if [[ "$NNCP_READY" != "true" ]]; then
+  echo "  WARNING: OVS bridge NNCPs did not become ready. Bridge-mappings may fail."
+fi
+
+echo ""
+echo "Applying OVN localnet bridge-mappings..."
+for cluster in osp-1 osp-2; do
+  read -ra worker_ids <<< "${CLUSTER_WORKERS[$cluster]}"
+  for worker_id in "${worker_ids[@]}"; do
+    node_name=$(oc get nodes -o json | jq -r --arg iid "$worker_id" \
+      '.items[] | select(.spec.providerID | contains($iid)) | .metadata.name')
+
+    if [[ -z "$node_name" ]]; then
+      echo "  WARNING: Could not find node name for instance $worker_id, skipping"
+      continue
+    fi
+
+    echo "  Applying bridge-mappings for node $node_name..."
+
+    BRIDGE_MAPPINGS=""
+    for i in "${!NETWORKS[@]}"; do
+      net="${NETWORKS[$i]}"
+      bridge="${BRIDGE_NAMES[$i]}"
+      localnet="${LOCALNET_NAMES[${cluster}-${net}]}"
+      BRIDGE_MAPPINGS+="
+        - localnet: ${localnet}
+          bridge: ${bridge}
+          state: present"
+    done
+
+    oc apply -f - <<EOF
+apiVersion: nmstate.io/v1
+kind: NodeNetworkConfigurationPolicy
+metadata:
+  name: osp-localnet-${node_name}
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: ${node_name}
+  desiredState:
     ovn:
       bridge-mappings:${BRIDGE_MAPPINGS}
 EOF
-    echo "    Applied OVS bridges + localnet mappings"
+    echo "    Applied localnet mappings"
   done
 done
 echo ""
