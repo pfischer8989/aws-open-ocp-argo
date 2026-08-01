@@ -6,4 +6,4 @@ metadata:
   labels:
     k8s.ovn.org/primary-user-defined-network: ""
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "-2"

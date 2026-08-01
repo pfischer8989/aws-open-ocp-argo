@@ -4,7 +4,7 @@ metadata:
   name: hcp-worker-udn
   namespace: clusters-hcp-osp-1
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "-2"
 spec:
   topology: Layer2
   layer2:
