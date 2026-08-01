@@ -446,18 +446,34 @@ for cluster in osp-1 osp-2; do
 done
 echo ""
 
-# --- Apply NMState NNCPs on hub workers ---
-echo "Applying NMState NNCPs to create bridges on hub workers..."
+# --- Apply NMState NNCPs on hub workers (OVN localnet) ---
+echo "Applying NMState NNCPs to create OVS bridges with localnet mappings..."
 echo "  (Waiting 30s for ENIs to settle...)"
 sleep 30
 
 # Expected interface names: device index N → ens(N+5) on RHCOS/AWS ENA
 IFACE_MAP=(ens6 ens7 ens8 ens9)
 
+# Localnet names per cluster (must match NAD config name field)
+declare -A LOCALNET_NAMES
+LOCALNET_NAMES[osp-1-ctlplane]="osp1-ctlplane"
+LOCALNET_NAMES[osp-1-internalapi]="osp1-intapi"
+LOCALNET_NAMES[osp-1-storage]="osp1-storage"
+LOCALNET_NAMES[osp-1-tenant]="osp1-tenant"
+LOCALNET_NAMES[osp-2-ctlplane]="osp2-ctlplane"
+LOCALNET_NAMES[osp-2-internalapi]="osp2-intapi"
+LOCALNET_NAMES[osp-2-storage]="osp2-storage"
+LOCALNET_NAMES[osp-2-tenant]="osp2-tenant"
+
+# Clean up old linux-bridge NNCPs if they exist
+echo "  Cleaning up old linux-bridge NNCPs..."
+oc get nncp --no-headers -o name 2>/dev/null | grep -E '^nodenetworkconfigurationpolicy.nmstate.io/br-' | while read -r old_nncp; do
+  oc delete "$old_nncp" 2>/dev/null || true
+done
+
 for cluster in osp-1 osp-2; do
   read -ra worker_ids <<< "${CLUSTER_WORKERS[$cluster]}"
   for worker_id in "${worker_ids[@]}"; do
-    # Get the node name from the instance ID
     node_name=$(oc get nodes -o json | jq -r --arg iid "$worker_id" \
       '.items[] | select(.spec.providerID | contains($iid)) | .metadata.name')
 
@@ -466,38 +482,48 @@ for cluster in osp-1 osp-2; do
       continue
     fi
 
-    echo "  Applying NNCPs for node $node_name ($worker_id)..."
+    echo "  Applying NNCP for node $node_name ($worker_id)..."
 
+    # Build bridge-mappings YAML
+    BRIDGE_MAPPINGS=""
     for i in "${!NETWORKS[@]}"; do
+      net="${NETWORKS[$i]}"
+      bridge="${BRIDGE_NAMES[$i]}"
+      localnet="${LOCALNET_NAMES[${cluster}-${net}]}"
+      BRIDGE_MAPPINGS+="
+        - localnet: ${localnet}
+          bridge: ${bridge}
+          state: present"
+    done
+
+    # Build OVS bridge interfaces YAML
+    OVS_INTERFACES=""
+    for i in "${!BRIDGE_NAMES[@]}"; do
       bridge="${BRIDGE_NAMES[$i]}"
       iface="${IFACE_MAP[$i]}"
+      OVS_INTERFACES+="
+      - name: ${bridge}
+        type: ovs-bridge
+        state: up
+        bridge:
+          port:
+            - name: ${iface}"
+    done
 
-      oc apply -f - <<EOF
+    oc apply -f - <<EOF
 apiVersion: nmstate.io/v1
 kind: NodeNetworkConfigurationPolicy
 metadata:
-  name: ${bridge}-${node_name}
+  name: osp-localnet-${node_name}
 spec:
   nodeSelector:
     kubernetes.io/hostname: ${node_name}
   desiredState:
-    interfaces:
-      - name: ${bridge}
-        type: linux-bridge
-        state: up
-        ipv4:
-          enabled: false
-        ipv6:
-          enabled: false
-        bridge:
-          options:
-            stp:
-              enabled: false
-          port:
-            - name: ${iface}
+    interfaces:${OVS_INTERFACES}
+    ovn:
+      bridge-mappings:${BRIDGE_MAPPINGS}
 EOF
-      echo "    Applied ${bridge} (over ${iface})"
-    done
+    echo "    Applied OVS bridges + localnet mappings"
   done
 done
 echo ""
