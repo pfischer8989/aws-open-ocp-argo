@@ -25,6 +25,8 @@ spec:
           - 0.0.0.0/0
         gather_facts: false
         enable_debug: false
+        rhsm_activation_key: REPLACE_RHSM_ACTIVATION_KEY
+        rhsm_org_id: REPLACE_RHSM_ORG_ID
         edpm_bootstrap_command: |
           sed -i 's/^manage_repos = 0/manage_repos = 1/' /etc/rhsm/rhsm.conf
           if ! subscription-manager identity &>/dev/null; then
@@ -41,6 +43,7 @@ spec:
             --enable=rhoso-18.0-for-rhel-9-x86_64-rpms \
             --enable=rhceph-7-tools-for-rhel-9-x86_64-rpms > /dev/null 2>&1
           getent group hugetlbfs >/dev/null 2>&1 || groupadd hugetlbfs
+          dnf install -y openvswitch3.3
         rhc_release: "9.4"
         rhc_repositories:
           - {name: "*", state: disabled}

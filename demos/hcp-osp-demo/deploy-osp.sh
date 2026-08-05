@@ -116,13 +116,18 @@ for CLUSTER in "${CLUSTERS[@]}"; do
   wait_for_crd "$GUEST_KC" "openstacks.operator.openstack.org" 300
 
   echo "  Creating OpenStack CR to trigger sub-operator installation..."
+  # Disable openstack-baremetal: it requires the BareMetalHost CRD (metal3.io)
+  # which doesn't exist on HCP guest clusters (no BMO). Not needed for EDPM.
   oc --kubeconfig="$GUEST_KC" apply -f - <<'OSCR'
 apiVersion: operator.openstack.org/v1beta1
 kind: OpenStack
 metadata:
   name: openstack
   namespace: openstack-operators
-spec: {}
+spec:
+  operatorOverrides:
+    - name: openstack-baremetal
+      replicas: 0
 OSCR
 
   echo "  Waiting for sub-operator CRDs..."
@@ -168,8 +173,10 @@ OSCR
   # Stage 4: Apply MetalLB config + NetConfig + NADs via overlay
   echo "Stage 4: Applying network configuration..."
 
-  # Apply MetalLB IPAddressPool and L2Advertisement from overlay
-  oc --kubeconfig="$GUEST_KC" apply -k "$OVERLAY"
+  # Apply overlay, substituting RHSM placeholders in the DataPlaneNodeSet
+  oc kustomize "$OVERLAY" | \
+    sed "s/REPLACE_RHSM_ACTIVATION_KEY/${RHSM_ACTIVATION_KEY}/g; s/REPLACE_RHSM_ORG_ID/${RHSM_ORG_ID}/g" | \
+    oc --kubeconfig="$GUEST_KC" apply -f -
   echo ""
 
   # Stage 5: Wait for control plane to be ready
@@ -177,7 +184,7 @@ OSCR
   echo "  This may take 10-20 minutes."
   echo "  Monitor with: oc --kubeconfig=$GUEST_KC -n openstack get openstackcontrolplane"
 
-  local deadline=$(( $(date +%s) + 1200 ))
+  deadline=$(( $(date +%s) + 1200 ))
   while (( $(date +%s) < deadline )); do
     cp_ready=$(oc --kubeconfig="$GUEST_KC" -n openstack get openstackcontrolplane controlplane \
       -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || echo "False")
@@ -196,7 +203,6 @@ OSCR
 
   # Get the OVN SB DB connection address
   # With networkAttachment: ctlplane, the SB DB should have a LoadBalancer VIP
-  local sb_svc sb_ip
   sb_svc=$(oc --kubeconfig="$GUEST_KC" -n openstack get svc -l service=ovsdbserver-sb \
     -o name 2>/dev/null | head -1 || true)
 
@@ -219,7 +225,6 @@ OSCR
     echo "  OVN SB DB IP: $sb_ip"
 
     # Get the OVN container image from the openstack-operator CSV
-    local ovn_image
     ovn_image=$(oc --kubeconfig="$GUEST_KC" -n openstack-operators get csv -o json 2>/dev/null \
       | jq -r '.items[].spec.relatedImages[]? | select(.name | contains("ovn-controller")) | .image' 2>/dev/null \
       | head -1 || true)
