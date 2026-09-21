@@ -8,7 +8,7 @@ metadata:
 spec:
   controllerAvailabilityPolicy: SingleReplica
   dns:
-    baseDomain: aws.sandbox3768.opentlc.com
+    baseDomain: cluster1.sandbox1414.opentlc.com
   etcd:
     managed:
       storage:
@@ -40,7 +40,7 @@ spec:
     - service: APIServer
       servicePublishingStrategy:
         route:
-          hostname: api-hcp-demo.apps.aws.sandbox3768.opentlc.com
+          hostname: api-hcp-demo.apps.cluster1.sandbox1414.opentlc.com
         type: Route
     - service: OAuthServer
       servicePublishingStrategy:
