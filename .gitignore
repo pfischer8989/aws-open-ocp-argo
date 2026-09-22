@@ -22,5 +22,8 @@ demos/hcp-osp-demo/manifests/hcp-osp-1/etcd-encryption-secret.yaml
 demos/hcp-osp-demo/manifests/hcp-osp-2/pull-secret.yaml
 demos/hcp-osp-demo/manifests/hcp-osp-2/etcd-encryption-secret.yaml
 
+# User-specific deploy configuration — contains secrets / paths.
+config.env
+
 # Per-user Claude Code settings — not shared.
 .claude/settings.local.json

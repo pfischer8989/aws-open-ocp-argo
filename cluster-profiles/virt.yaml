@@ -1,0 +1,7 @@
+# description: Virt-capable workers (c8i.4xlarge, 16vCPU/32GiB) for CNV/HCP demos
+compute:
+- name: worker
+  platform:
+    aws:
+      type: c8i.4xlarge
+  replicas: 3

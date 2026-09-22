@@ -1,0 +1,4 @@
+# description: Standard 3-worker cluster, default instance types
+compute:
+- name: worker
+  replicas: 3

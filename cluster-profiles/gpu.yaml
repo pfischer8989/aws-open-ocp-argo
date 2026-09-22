@@ -1,0 +1,7 @@
+# description: GPU workers (g4dn.2xlarge) for RHOAI demos
+compute:
+- name: worker
+  platform:
+    aws:
+      type: g4dn.2xlarge
+  replicas: 3

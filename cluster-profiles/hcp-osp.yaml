@@ -1,0 +1,7 @@
+# description: Large virt workers (m8i.8xlarge x5) for HCP + RHOSO demos
+compute:
+- name: worker
+  platform:
+    aws:
+      type: m8i.8xlarge
+  replicas: 5
