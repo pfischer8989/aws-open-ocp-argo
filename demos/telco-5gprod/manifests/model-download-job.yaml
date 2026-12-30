@@ -1,0 +1,63 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: granite-model-download
+  namespace: telco-5gprod
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      containers:
+        - name: downloader
+          image: registry.access.redhat.com/ubi9/python-311:latest
+          env:
+            - name: MODEL_REPO
+              value: ibm-granite/granite-3.1-8b-instruct
+            - name: MODEL_DIR
+              value: /mnt/models/granite-3.1-8b-instruct
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              echo "[1/4] Installing huggingface_hub..."
+              pip install --no-cache-dir huggingface_hub
+              echo "[2/4] Checking for prior completion..."
+              if [[ -f "${MODEL_DIR}/.download-complete" ]]; then
+                echo "Model already downloaded at ${MODEL_DIR} — skipping."
+                exit 0
+              fi
+              mkdir -p "${MODEL_DIR}"
+              echo "[3/4] Downloading ${MODEL_REPO} -> ${MODEL_DIR}"
+              python <<'PY'
+              import os
+              from huggingface_hub import snapshot_download
+              path = snapshot_download(
+                  repo_id=os.environ["MODEL_REPO"],
+                  local_dir=os.environ["MODEL_DIR"],
+                  ignore_patterns=["*.bin", "original/*", "consolidated*.pth"],
+              )
+              print(f"snapshot_download -> {path}")
+              PY
+              touch "${MODEL_DIR}/.download-complete"
+              echo "[4/4] Complete:"
+              ls -lah "${MODEL_DIR}"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: model-cache
+              mountPath: /mnt/models
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: granite-model
