@@ -1,0 +1,65 @@
+# Runs the app's own preprocess_data.py once: anomaly detection on the replayed
+# metrics, then a root-cause analysis written by the model served above. The
+# web app only replays these results.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: noc-preprocess
+  namespace: telco-5gprod
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-for-model
+          image: image-registry.openshift-image-registry.svc:5000/telco-5gprod/telco-5gprod:latest
+          command:
+            - python
+            - -c
+            - |
+              import time, urllib.request
+              url = "http://granite-predictor.telco-5gprod.svc.cluster.local:8080/v1/models"
+              deadline = time.time() + 3600
+              while time.time() < deadline:
+                  try:
+                      urllib.request.urlopen(url, timeout=5)
+                      print("model is serving")
+                      raise SystemExit(0)
+                  except OSError as err:
+                      print("waiting for the model:", err)
+                      time.sleep(15)
+              raise SystemExit("model did not start within an hour")
+      containers:
+        - name: preprocess
+          image: image-registry.openshift-image-registry.svc:5000/telco-5gprod/telco-5gprod:latest
+          command: ["python", "preprocess_data.py"]
+          env:
+            # Headless KServe service, so the port is the container's.
+            - name: LLM_BASE_URL
+              value: http://granite-predictor.telco-5gprod.svc.cluster.local:8080/v1
+            - name: LLM_MODEL
+              value: granite
+            - name: LLM_MAX_TOKENS
+              value: "600"
+            # Keeps the job to minutes: fewer trees, one analysis per half hour of replayed data.
+            - name: IF_TREES
+              value: "20"
+            - name: RCA_EVERY_MINUTES
+              value: "30"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+          volumeMounts:
+            - name: processed-data
+              mountPath: /opt/app-root/src/app/processed_data
+      volumes:
+        - name: processed-data
+          persistentVolumeClaim:
+            claimName: noc-processed-data

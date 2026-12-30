@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telco-5gprod
+  namespace: telco-5gprod
+  labels:
+    app: telco-5gprod
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: telco-5gprod
+  template:
+    metadata:
+      labels:
+        app: telco-5gprod
+    spec:
+      containers:
+        - name: noc-web
+          image: image-registry.openshift-image-registry.svc:5000/telco-5gprod/telco-5gprod:latest
+          command: ["python", "noc-web.py"]
+          ports:
+            - name: http
+              containerPort: 35004
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 3Gi
+          volumeMounts:
+            - name: processed-data
+              mountPath: /opt/app-root/src/app/processed_data
+              readOnly: true
+      volumes:
+        - name: processed-data
+          persistentVolumeClaim:
+            claimName: noc-processed-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: telco-5gprod
+  namespace: telco-5gprod
+  labels:
+    app: telco-5gprod
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  selector:
+    app: telco-5gprod
+  ports:
+    - name: http
+      protocol: TCP
+      port: 35004
+      targetPort: http
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: telco-5gprod
+  namespace: telco-5gprod
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  to:
+    kind: Service
+    name: telco-5gprod
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

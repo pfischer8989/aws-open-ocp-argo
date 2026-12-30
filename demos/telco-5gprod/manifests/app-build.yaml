@@ -1,0 +1,58 @@
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: telco-5gprod
+  namespace: telco-5gprod
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+---
+# Builds the app in the cluster from one pinned Telco-AIX commit. The patches
+# in the telco-5gprod-patches ConfigMap are applied to that checkout while the
+# image builds; Telco-AIX itself is not modified.
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: telco-5gprod
+  namespace: telco-5gprod
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  runPolicy: Serial
+  output:
+    to:
+      kind: ImageStreamTag
+      name: telco-5gprod:latest
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      cpu: "4"
+      memory: 6Gi
+  source:
+    type: Git
+    git:
+      uri: https://github.com/open-experiments/Telco-AIX.git
+      ref: 88e1365329e0a33975052f137ba7d0e59efe36cd
+    contextDir: 5gprod
+    configMaps:
+      - configMap:
+          name: telco-5gprod-patches
+        destinationDir: build
+    dockerfile: |
+      FROM registry.access.redhat.com/ubi9/python-312:latest
+      WORKDIR /opt/app-root/src/app
+      COPY --chown=1001:0 . .
+      RUN pip install --no-cache-dir -r requirements.txt \
+       && cp build/local_embeddings.py build/apply_patches.py . \
+       && python apply_patches.py \
+       && chmod -R g=u /opt/app-root/src/app
+      USER 1001
+      EXPOSE 35004
+      CMD ["python", "noc-web.py"]
+  strategy:
+    type: Docker
+    dockerStrategy:
+      noCache: false
+  triggers:
+    - type: ConfigChange

@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - model-pvc.yaml
+  - model-download-job.yaml
+  - vllm-serving-runtime.yaml
+  - granite-inference-service.yaml
+  - app-build.yaml
+  - processed-data-pvc.yaml
+  - preprocess-job.yaml
+  - noc-web.yaml
+
+# The build's patch files. Fixed name because the BuildConfig refers to it.
+configMapGenerator:
+  - name: telco-5gprod-patches
+    namespace: telco-5gprod
+    files:
+      - build/apply_patches.py
+      - build/local_embeddings.py
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"

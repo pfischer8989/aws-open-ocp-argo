@@ -1,0 +1,77 @@
+apiVersion: forge/v1
+kind: Demo
+name: telco-5gprod
+title: 5G network operations center
+description: >-
+  Telco-AIX's 5gprod operations center replayed on OpenShift. An isolation forest finds anomalies in 5G core
+  metrics, and a model served by OpenShift AI writes the root-cause analysis.
+argo:
+  path: demos/telco-5gprod/manifests
+  # The model is served by OpenShift AI, its operators and GPU setup come from rhoai-demo.
+  # The persistent volumes use the gp3-immediate storage class from cluster-config.
+  requires:
+    - { name: cluster-config, path: cluster-config }
+    - { name: rhoai-demo, path: demos/rhoai-demo/manifests }
+openshift: ["4.22"]
+needs:
+  workers: { count: 3, vcpu: 8, memoryGiB: 32 }
+  # Granite 3.1 8B in bf16 needs about 16 GB of GPU memory plus room for the context.
+  gpu: { count: 1, memoryGiB: 24 }
+ready:
+  - { kind: InferenceService, apiVersion: serving.kserve.io/v1beta1, namespace: telco-5gprod, name: granite, condition: Ready }
+  - { kind: Job, apiVersion: batch/v1, namespace: telco-5gprod, name: noc-preprocess, condition: Complete }
+  - { kind: Deployment, apiVersion: apps/v1, namespace: telco-5gprod, name: telco-5gprod, condition: Available }
+show:
+  - title: A model served by OpenShift AI
+    say: >-
+      The root-cause analysis in this operations center is written by IBM Granite, served with vLLM and KServe
+      on a GPU node of this cluster. No data leaves the cluster and no API key is involved.
+    do: Open Red Hat OpenShift AI, then the project telco-5gprod, and look at the model deployment granite.
+    open: console:/k8s/ns/telco-5gprod/serving.kserve.io~v1beta1~InferenceService
+    run: |
+      echo "InferenceService granite: $(oc -n telco-5gprod get inferenceservice granite -o jsonpath='{.status.modelStatus.states.targetModelState}')"
+      echo "Ready: $(oc -n telco-5gprod get inferenceservice granite -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')"
+      echo "GPU nodes: $(oc get nodes -l nvidia.com/gpu.present=true --no-headers | wc -l)"
+    expect: { contains: "Ready: True", within: 120 }
+    pause: 10
+
+  - title: Ask the model about the network
+    say: >-
+      The model speaks the OpenAI API, so the NOC application only needed a different address. Here a pod in the
+      cluster asks it what the AMF does.
+    do: Wait for the answer to appear below.
+    run: |
+      curl -s http://granite-predictor.telco-5gprod.svc.cluster.local:8080/v1/chat/completions \
+        -H 'Content-Type: application/json' \
+        -d '{"model":"granite","max_tokens":80,"messages":[{"role":"user","content":"In one sentence, what does the AMF do in a 5G core?"}]}' \
+        | tr -d '\n' | sed -n 's/.*"content":"\([^"]*\)".*/granite says: \1/p'
+    expect: { contains: "granite says:", within: 120 }
+    pause: 10
+
+  - title: Anomalies first, then the model
+    say: >-
+      Classic machine learning finds the anomalies in the AMF, SMF and UPF metrics. Only those moments go to the
+      language model, with the matching metric rows, to explain the cause and suggest what to do.
+    do: Nothing to do. This ran when the demo was deployed.
+    run: |
+      oc -n telco-5gprod logs job/noc-preprocess | tr '\r' '\n' | grep -E "Detecting anomalies|Performing batch RCA|Preprocessing complete" | sort -u
+    expect: { contains: "Preprocessing complete", within: 60 }
+    pause: 8
+
+  - title: Open the operations center
+    say: >-
+      This is the replayed 5G core. Metrics for the three network functions run along the top, with detected
+      anomalies marked as red stars.
+    do: Open the address printed below, then press Play.
+    run: |
+      echo "Operations center: https://$(oc -n telco-5gprod get route telco-5gprod -o jsonpath='{.spec.host}')"
+      curl -s -o /dev/null -w "page answers with HTTP %{http_code}\n" http://telco-5gprod.telco-5gprod.svc.cluster.local:35004/
+    expect: { contains: "HTTP 200", within: 120 }
+    pause: 20
+
+  - title: Alerts, root cause and recommendations
+    say: >-
+      As the replay reaches a registration storm, the alert appears and the model's root-cause analysis and
+      recommendations show beside it.
+    do: Raise the replay speed, wait for an alert, and read the root cause and recommendations panels.
+    pause: 30
